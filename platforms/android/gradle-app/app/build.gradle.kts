@@ -99,16 +99,6 @@ check(nativeAbis.all { it == "arm64-v8a" || it == "x86_64" }) {
 // 暴露。复用同一份 native 校验，所有会打包 APK 的 Gradle 入口都必须先确认库内导出与当前
 // ABI、依赖和 JNI 清单一致。
 val nativeLibraryRoot = hostRoot.resolve("../../target/android/jniLibs")
-val androidSdk = System.getenv("ANDROID_SDK_ROOT")
-    ?: System.getenv("ANDROID_HOME")
-    ?: error("ANDROID_SDK_ROOT or ANDROID_HOME is required to verify Android native libraries")
-val ndkRoot = File(androidSdk).resolve("ndk/28.2.13676358")
-val ndkHostTag = when {
-    System.getProperty("os.name").startsWith("Mac", ignoreCase = true) -> "darwin-x86_64"
-    System.getProperty("os.name").startsWith("Linux", ignoreCase = true) -> "linux-x86_64"
-    else -> error("Android native verification supports macOS and Linux hosts only")
-}
-val llvmReadelf = ndkRoot.resolve("toolchains/llvm/prebuilt/$ndkHostTag/bin/llvm-readelf")
 // Gradle 9 删除了 Project.exec，任务执行期运行外部命令要用注入的 ExecOperations；构建脚本里拿它的办法是让 ObjectFactory 实例化一个带 @Inject 属性的接口。
 interface InjectedExecOperations {
     @get:Inject val execOperations: ExecOperations
@@ -119,6 +109,16 @@ val verifyNativeArtifacts = tasks.register("verifyNativeArtifacts") {
     inputs.dir(nativeLibraryRoot)
     outputs.upToDateWhen { false }
     doLast {
+        val androidSdk = System.getenv("ANDROID_SDK_ROOT")
+            ?: System.getenv("ANDROID_HOME")
+            ?: error("ANDROID_SDK_ROOT or ANDROID_HOME is required to verify Android native libraries")
+        val ndkRoot = File(androidSdk).resolve("ndk/28.2.13676358")
+        val ndkHostTag = when {
+            System.getProperty("os.name").startsWith("Mac", ignoreCase = true) -> "darwin-x86_64"
+            System.getProperty("os.name").startsWith("Linux", ignoreCase = true) -> "linux-x86_64"
+            else -> error("Android native verification supports macOS and Linux hosts only")
+        }
+        val llvmReadelf = ndkRoot.resolve("toolchains/llvm/prebuilt/$ndkHostTag/bin/llvm-readelf")
         check(llvmReadelf.isFile && llvmReadelf.canExecute()) {
             "Pinned Android NDK llvm-readelf is missing: $llvmReadelf"
         }

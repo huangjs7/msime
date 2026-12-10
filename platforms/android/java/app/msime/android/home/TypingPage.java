@@ -427,12 +427,17 @@ public final class TypingPage extends ReloadingDetailPage {
         translation.nav("翻译服务", null, null,
             () -> SettingsNavigator.open(requireContext(), PageId.TRANSLATION_SERVICE, null)).help("离线释义查不到的词用它补上译文");
         InputFeatureToggle gloss = InputFeatureToggle.CANDIDATE_ENGLISH_GLOSS;
-        boolean glossOn = preferences.optBoolean(gloss.key(), gloss.enabledByDefault());
+        boolean glossOn = preferences.optBoolean(gloss.key(),
+            "pinyin".equals(AppEdition.current().id()) || gloss.enabledByDefault());
         String targetLanguage = InputViewValuePolicy.textOr(preferences, "translation_target_language", "en");
         // 开关管所有目标语言的离线释义，不只英语；名字与隐私页同一行共用 InputFeatureToggle 的标题。
         translation.toggle(gloss.title(), null,
             glossOn, checked -> savePreferences(values -> values.put(gloss.key(), checked),
                 () -> { if (checked) ensureGlosses(targetLanguage, state); })).help("给候选词标注离线释义；英语释义随应用自带，其他目标语言要下载离线释义词典");
+        if ("pinyin".equals(AppEdition.current().id()))
+            translation.nav("本机术语释义", null, null,
+                () -> CandidateGlossaryEditor.show(requireContext()))
+                .help("编辑离线英语术语表；只存本机，不调用在线翻译服务");
         InputFeatureToggle pronunciation = InputFeatureToggle.CANDIDATE_PRONUNCIATION;
         boolean pronunciationOn = preferences.optBoolean(pronunciation.key(), pronunciation.enabledByDefault());
         java.io.File phonetics = new java.io.File(requireContext().getFilesDir(),

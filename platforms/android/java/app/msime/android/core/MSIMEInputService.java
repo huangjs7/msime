@@ -1058,7 +1058,8 @@ public final class MSIMEInputService extends InputMethodService {
         JSONArray candidates = new JSONArray();
         for (CandidateGlossLookup.Row row : rows)
             candidates.put(new JSONObject().put("text", row.text()).put("source", row.source()));
-        String request = CandidateGlossModel.request(generation, candidates, language);
+        String request = CandidateGlossModel.request(generation, candidates, language,
+            candidateGlossStateRoot.isEmpty() ? null : candidateGlossStateRoot);
         CandidateGlossModel.Result result = CandidateGlossModel.decode(language == null
             ? NativeClient.candidateGlosses(request, candidateGlossResources)
             : NativeClient.candidateGlosses(request, candidateGlossResources,

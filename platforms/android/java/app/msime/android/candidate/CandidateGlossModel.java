@@ -27,9 +27,18 @@ public final class CandidateGlossModel {
     /** The same request answered from the offline dictionary for {@code targetLanguage}; null asks for the English gloss. */
     public static String request(long generation, JSONArray candidates, String targetLanguage)
             throws JSONException {
+        return request(generation, candidates, targetLanguage, null);
+    }
+
+    /** The same local lookup, with the app-private user data directory for personal glosses. */
+    public static String request(long generation, JSONArray candidates, String targetLanguage, String userData)
+            throws JSONException {
         if (targetLanguage != null
                 && !CandidateTranslationPolicy.OFFLINE_GLOSS_LANGUAGES.contains(targetLanguage))
             throw new IllegalArgumentException("Invalid candidate gloss language");
+        if (userData != null && (userData.isEmpty() || !new java.io.File(userData).isAbsolute()
+                || TextPolicy.utf8Length(userData) > 4096))
+            throw new IllegalArgumentException("Invalid candidate gloss user data directory");
         if (generation < 0 || candidates == null || candidates.length() == 0
                 || candidates.length() > MAX_CANDIDATES)
             throw new IllegalArgumentException("Invalid candidate gloss request");
@@ -46,6 +55,7 @@ public final class CandidateGlossModel {
         JSONObject envelope = new JSONObject().put("generation", generation)
             .put("candidates", copied);
         if (targetLanguage != null) envelope.put("target_language", targetLanguage);
+        if (userData != null) envelope.put("user_data", userData);
         String request = envelope.toString();
         if (TextPolicy.utf8Length(request) > MAX_REQUEST_BYTES)
             throw new IllegalArgumentException("Candidate gloss request is too large");

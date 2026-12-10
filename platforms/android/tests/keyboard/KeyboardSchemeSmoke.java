@@ -345,7 +345,7 @@ public final class KeyboardSchemeSmoke {
         // JVM 冒烟测试里没有 Gradle 生成的 BuildConfig，读到的就是 full。
         check(AppEdition.current() == FULL && FULL.isFull() && FULL.defaultScheme().equals("quanpin"));
         check(!WUBI.isFull() && !WUBI.offersSchemeChoice() && !PINYIN.offersSchemeChoice());
-        check(!PINYIN.offers("shuangpin"), "the Pinyin product does not offer double Pinyin");
+        check(!PINYIN.offers("shuangpin"));
         check(FULL.temporaryJapanese() && PINYIN.temporaryJapanese() && !WUBI.temporaryJapanese());
         try {
             AppEdition.of("wubi", "wubi", "quanpin", false);

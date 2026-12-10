@@ -1,6 +1,7 @@
 package app.msime.android;
 
 import app.msime.android.policy.HostOptionsPolicy;
+import app.msime.android.candidate.TechnicalGlossaryStore;
 import android.content.Context;
 import android.util.AtomicFile;
 import java.io.File;
@@ -25,6 +26,13 @@ public final class Bootstrap {
         try (FileChannel channel = openLock(new File(root, "bootstrap.lock").toPath());
              FileLock lock = channel.lock()) {
             if (!lock.isValid()) throw new IllegalStateException("Bootstrap lock unavailable");
+            if ("pinyin".equals(AppEdition.current().id())) {
+                try {
+                    TechnicalGlossaryStore.installDefaults(new File(root, "bootstrap/state"));
+                } catch (IOException error) {
+                    android.util.Log.w("MSIME", "Could not install the optional local glossary", error);
+                }
+            }
             installOfflineGlosses(context, new File(root, "bootstrap/offline-glosses"));
             installHelpcodes(context, new File(root, "bootstrap/resources/helpcodes"));
             // Before the configuration exists, so that prepare_host below finds them beside the resources and records them.

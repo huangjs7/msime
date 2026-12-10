@@ -288,8 +288,10 @@ public final class OnboardingActivity extends AppCompatActivity {
         JSONObject preferences = preferences();
         // 与方案页一样：拨动后先记下、立即按它显示，偏好可读后再写进去。
         Boolean pending = OnboardingChoices.pendingGloss(this);
+        boolean glossDefault = "pinyin".equals(AppEdition.current().id());
         boolean on = pending != null ? pending
-            : preferences != null && preferences.optBoolean(OnboardingChoices.GLOSS, false);
+            : preferences == null ? glossDefault
+                : preferences.optBoolean(OnboardingChoices.GLOSS, glossDefault);
 
         // A still of the candidate strip, drawn from the design's sample: what the switch below changes, before anyone has to open a text field to see it.
         LinearLayout strip = LayoutPolicy.row(this);

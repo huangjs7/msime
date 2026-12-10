@@ -91,7 +91,7 @@ public final class BaiduMobileDictionaryImporter {
             applicationNotice, "", false);
     }
 
-    private static String newImportId(DictionaryCollectionsStore.View view, Set<String> existingIds, String name) {
+    static String newImportId(DictionaryCollectionsStore.View view, Set<String> existingIds, String name) {
         String found = null;
         for (DictionaryCollectionsStore.Collection collection : view.collections()) {
             if (existingIds.contains(collection.id()) || !collection.name().equals(name)

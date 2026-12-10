@@ -36,6 +36,15 @@ public final class CandidateGlossDeviceSmoke extends DeviceSmoke {
             restartIme();
             openEditor();
             tap(field("msime-test-plain"));
+
+            stage = "technical term offline candidate gloss and Chinese-only commit";
+            for (String key : new String[] {"b", "a", "n", "d", "a", "o", "t", "i"}) tap(key(key));
+            await(technicalGlossCandidate());
+            tap(technicalGlossCandidate());
+            await(field("msime-test-plain").and(node -> equalsText("半导体", node.getText())));
+
+            openEditor();
+            tap(field("msime-test-plain"));
             typeGreeting();
 
             stage = "candidate strip offline gloss";
@@ -248,6 +257,13 @@ public final class CandidateGlossDeviceSmoke extends DeviceSmoke {
             && node.getContentDescription().toString().contains("英文释义：hello");
     }
 
+    private Predicate<AccessibilityNodeInfo> technicalGlossCandidate() {
+        return node -> preview(node) && node.getContentDescription() != null
+            && node.getText() != null && node.getText().toString().contains("半导体")
+            && node.getContentDescription().toString().startsWith("候选 1：半导体")
+            && node.getContentDescription().toString().contains("英文释义：semiconductor");
+    }
+
     private Predicate<AccessibilityNodeInfo> expandedGlossCandidate() {
         return node -> preview(node) && node.getText() != null
             // 释义现在在候选字下面另起一行（「你好」换行「hello」），不再用两个空格接在后面。
@@ -272,7 +288,8 @@ public final class CandidateGlossDeviceSmoke extends DeviceSmoke {
     }
 
     private boolean preview(AccessibilityNodeInfo node) {
-        return equalsText("app.msime.android", node.getPackageName());
+        return equalsText("app.msime.android", node.getPackageName())
+            || equalsText("app.msime.android.pinyin", node.getPackageName());
     }
 
     private AccessibilityNodeInfo findVisible(Predicate<AccessibilityNodeInfo> predicate) {

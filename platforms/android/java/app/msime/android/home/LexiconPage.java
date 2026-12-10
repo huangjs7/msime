@@ -23,6 +23,7 @@ import app.msime.android.CommunityCatalog;
 import app.msime.android.CommunityRequest;
 import app.msime.android.DictionaryCollectionsStore;
 import app.msime.android.dictionary.BaiduCustomPhraseImporter;
+import app.msime.android.dictionary.BaiduMobileDictionaryImporter;
 import app.msime.android.InputFeatureToggle;
 import app.msime.android.KeyboardScheme;
 import app.msime.android.HttpBodyPolicy;
@@ -372,6 +373,7 @@ public final class LexiconPage extends ReloadingDetailPage {
             if (model == null) return;
             String format = DictionaryCollectionsStore.formatForFile(displayName, chosen);
             String name = "baidu_cphrase".equals(format) ? "百度个性短语"
+                : "baidu_mobile".equals(format) ? "百度手机词库"
                 : DictionaryCollectionsStore.nameFromFile(displayName);
             LexiconGroupDialogs.importTarget(requireContext(), model.view(), format,
                 name, (id, targetName) ->
@@ -396,6 +398,9 @@ public final class LexiconPage extends ReloadingDetailPage {
         if (bytes == null) return DictionaryCollectionsStore.failureMessage("collections_too_large");
         int skipped = 0;
         String kind = "pinyin";
+        if ("baidu_mobile".equals(format)) {
+            return BaiduMobileDictionaryImporter.importFile(context, id, name, bytes).message(name);
+        }
         if ("baidu_cphrase".equals(format)) {
             BaiduCustomPhraseImporter.Parsed parsed;
             try {

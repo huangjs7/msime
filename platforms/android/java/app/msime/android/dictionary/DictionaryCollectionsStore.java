@@ -649,6 +649,8 @@ public final class DictionaryCollectionsStore {
             sources.add(new ImportSource("txt", "文本文件（.txt，或 Gboard 导出的 .zip）", new String[] {"text/plain", "application/zip"}));
             sources.add(new ImportSource("baidu_cphrase", "百度个性短语（cphrase.ini）",
                 new String[] {"text/plain", "application/octet-stream", "*/*"}));
+            sources.add(new ImportSource("baidu_mobile", "百度手机词库（ch3.txt）",
+                new String[] {"text/plain", "application/octet-stream", "*/*"}));
         }
         if (formats.contains("scel")) {
             sources.add(new ImportSource("scel", "搜狗细胞词库（.scel）", new String[] {"application/octet-stream", "*/*"}));

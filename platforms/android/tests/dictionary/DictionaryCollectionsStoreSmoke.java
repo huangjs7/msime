@@ -70,10 +70,11 @@ public final class DictionaryCollectionsStoreSmoke {
 
         List<DictionaryCollectionsStore.ImportSource> sources = DictionaryCollectionsStore.importSources(
             List.of("txt", "standard", "windows", "hans", "rime"));
-        check(sources.size() == 4);
+        check(sources.size() == 5);
         check(sources.get(0).format().equals("txt") && sources.get(1).format().equals("baidu_cphrase")
-            && sources.get(2).format().equals("rime") && sources.get(3).format().equals("hans"));
-        check(DictionaryCollectionsStore.importSources(List.of("txt", "scel")).get(2).label().contains(".scel"));
+            && sources.get(2).format().equals("baidu_mobile") && sources.get(3).format().equals("rime")
+            && sources.get(4).format().equals("hans"));
+        check(DictionaryCollectionsStore.importSources(List.of("txt", "scel")).get(3).label().contains(".scel"));
         check(DictionaryCollectionsStore.importSources(List.of()).isEmpty());
 
         DictionaryCollectionsStore.View view = new DictionaryCollectionsStore.View(List.of(

@@ -35,6 +35,8 @@ public final class ShuangpinPreeditSettingsSmoke {
             int expected = scheme.equals("shuangpin") ? 2 : scheme.equals("cantonese") ? 1 : 0;
             check(rows.size() == expected, scheme + " 版本只列出能够生效的设置");
         }
+        check(render(AppEdition.of("pinyin", "quanpin,shuangpin", "quanpin", false), new HashMap<>()).isEmpty(),
+            "the 26-key Pinyin product hides Shuangpin-only settings");
         System.out.println("ShuangpinPreeditSettingsSmoke ok");
     }
 

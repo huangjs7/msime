@@ -344,7 +344,8 @@ public final class KeyboardSchemeSmoke {
     static void editions() {
         // JVM 冒烟测试里没有 Gradle 生成的 BuildConfig，读到的就是 full。
         check(AppEdition.current() == FULL && FULL.isFull() && FULL.defaultScheme().equals("quanpin"));
-        check(!WUBI.isFull() && !WUBI.offersSchemeChoice() && PINYIN.offersSchemeChoice());
+        check(!WUBI.isFull() && !WUBI.offersSchemeChoice() && !PINYIN.offersSchemeChoice());
+        check(!PINYIN.offers("shuangpin"), "the Pinyin product does not offer double Pinyin");
         check(FULL.temporaryJapanese() && PINYIN.temporaryJapanese() && !WUBI.temporaryJapanese());
         try {
             AppEdition.of("wubi", "wubi", "quanpin", false);
@@ -353,14 +354,12 @@ public final class KeyboardSchemeSmoke {
             // 默认方案不在本版本的方案里，声明不成立。
         }
         check(Arrays.stream(KeyboardScheme.values()).allMatch(value -> value.offeredBy(FULL)));
+        check(KeyboardScheme.enabledFromPreferenceIds(List.of("nine_key", "eighteen_key"), PINYIN)
+            .equals(List.of(KeyboardScheme.QUANPIN)));
         check(Arrays.stream(KeyboardScheme.values()).filter(value -> value.offeredBy(WUBI)).toList().equals(
             List.of(KeyboardScheme.WUBI, KeyboardScheme.HANDWRITING)));
         check(Arrays.stream(KeyboardScheme.values()).filter(value -> value.offeredBy(PINYIN)).toList().equals(
-            List.of(KeyboardScheme.QUANPIN, KeyboardScheme.QUANPIN_NINE_KEY, KeyboardScheme.XIAOHE,
-                KeyboardScheme.ZIRANMA, KeyboardScheme.MICROSOFT, KeyboardScheme.SHOUDAO, KeyboardScheme.HANDWRITING,
-                KeyboardScheme.QUANPIN_FOURTEEN_KEY, KeyboardScheme.NINE_KEY_SHUANGPIN,
-                KeyboardScheme.QUANPIN_EIGHTEEN_KEY, KeyboardScheme.SMART_ABC, KeyboardScheme.SOGOU,
-                KeyboardScheme.JIAJIA, KeyboardScheme.ZIGUANG, KeyboardScheme.GUOBIAO)));
+            List.of(KeyboardScheme.QUANPIN)));
         check(KeyboardScheme.fallback(FULL) == KeyboardScheme.QUANPIN);
         check(KeyboardScheme.fallback(PINYIN) == KeyboardScheme.QUANPIN);
         check(KeyboardScheme.fallback(WUBI) == KeyboardScheme.WUBI);
@@ -371,9 +370,7 @@ public final class KeyboardSchemeSmoke {
             .equals(List.of(KeyboardScheme.WUBI)));
         check(KeyboardScheme.enabledFromPreferenceIds(List.of("nine_key", "handwriting"), WUBI)
             .equals(List.of(KeyboardScheme.HANDWRITING)));
-        check(KeyboardScheme.enabledFromPreferenceIds(null, PINYIN).equals(List.of(KeyboardScheme.QUANPIN,
-            KeyboardScheme.QUANPIN_NINE_KEY, KeyboardScheme.XIAOHE, KeyboardScheme.ZIRANMA,
-            KeyboardScheme.MICROSOFT, KeyboardScheme.SHOUDAO, KeyboardScheme.HANDWRITING)));
+        check(KeyboardScheme.enabledFromPreferenceIds(null, PINYIN).equals(List.of(KeyboardScheme.QUANPIN)));
         // 五笔版的码表随包，availablePacks 从资源目录认出五笔包。
         check(KeyboardScheme.installedOf(List.of(KeyboardScheme.values()), "", Set.of("wubi"), WUBI).equals(
             List.of(KeyboardScheme.WUBI, KeyboardScheme.HANDWRITING)));
@@ -388,11 +385,11 @@ public final class KeyboardSchemeSmoke {
         // 14 键只给全拼：五笔版、日文版没有它，存着的 14 键回到本版本的方案。
         check(KeyboardScheme.fromPreferences("quanpin", "xiaohe", "fourteen_key", WUBI) == KeyboardScheme.WUBI);
         check(!KeyboardScheme.QUANPIN_FOURTEEN_KEY.offeredBy(WUBI) && !KeyboardScheme.QUANPIN_FOURTEEN_KEY.offeredBy(JAPANESE)
-            && KeyboardScheme.QUANPIN_FOURTEEN_KEY.offeredBy(PINYIN));
+            && !KeyboardScheme.QUANPIN_FOURTEEN_KEY.offeredBy(PINYIN));
         check(KeyboardScheme.fromPreferences("quanpin", "xiaohe", "twenty_six_key", WUBI) == KeyboardScheme.WUBI);
         check(KeyboardScheme.fromPreferences("future", "xiaohe", "twenty_six_key", WUBI) == KeyboardScheme.WUBI);
         check(KeyboardScheme.fromPreferences("wubi", "xiaohe", "twenty_six_key", PINYIN) == KeyboardScheme.QUANPIN);
-        check(KeyboardScheme.fromPreferences("shuangpin", "ziranma", "twenty_six_key", PINYIN) == KeyboardScheme.ZIRANMA);
+        check(KeyboardScheme.fromPreferences("shuangpin", "ziranma", "twenty_six_key", PINYIN) == KeyboardScheme.QUANPIN);
         // 手写：五笔版写进偏好的是 `wubi` 加手写布局，读回来仍是手写；全拼加手写布局在五笔版里不是本版本的方案。
         check(KeyboardScheme.HANDWRITING.engineScheme(WUBI).equals("wubi"));
         check(KeyboardScheme.HANDWRITING.engineScheme(FULL).equals("quanpin"));
@@ -446,7 +443,7 @@ public final class KeyboardSchemeSmoke {
             check(!edition.isFull() && !edition.offersSchemeChoice() && !edition.temporaryJapanese());
             check(!KeyboardScheme.HANDWRITING.offeredBy(edition));
         }
-        check(KeyboardScheme.HANDWRITING.offeredBy(FULL) && KeyboardScheme.HANDWRITING.offeredBy(PINYIN)
+        check(KeyboardScheme.HANDWRITING.offeredBy(FULL) && !KeyboardScheme.HANDWRITING.offeredBy(PINYIN)
             && KeyboardScheme.HANDWRITING.offeredBy(WUBI));
         check(Arrays.stream(KeyboardScheme.values()).filter(value -> value.offeredBy(JAPANESE)).toList().equals(
             List.of(KeyboardScheme.JAPANESE_NINE_KEY, KeyboardScheme.JAPANESE)));

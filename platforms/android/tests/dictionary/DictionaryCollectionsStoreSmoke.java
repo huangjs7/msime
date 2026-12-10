@@ -70,10 +70,10 @@ public final class DictionaryCollectionsStoreSmoke {
 
         List<DictionaryCollectionsStore.ImportSource> sources = DictionaryCollectionsStore.importSources(
             List.of("txt", "standard", "windows", "hans", "rime"));
-        check(sources.size() == 3);
-        check(sources.get(0).format().equals("txt") && sources.get(1).format().equals("rime")
-            && sources.get(2).format().equals("hans"));
-        check(DictionaryCollectionsStore.importSources(List.of("txt", "scel")).get(1).label().contains(".scel"));
+        check(sources.size() == 4);
+        check(sources.get(0).format().equals("txt") && sources.get(1).format().equals("baidu_cphrase")
+            && sources.get(2).format().equals("rime") && sources.get(3).format().equals("hans"));
+        check(DictionaryCollectionsStore.importSources(List.of("txt", "scel")).get(2).label().contains(".scel"));
         check(DictionaryCollectionsStore.importSources(List.of()).isEmpty());
 
         DictionaryCollectionsStore.View view = new DictionaryCollectionsStore.View(List.of(
@@ -85,9 +85,12 @@ public final class DictionaryCollectionsStoreSmoke {
         // 细胞词库只能导进同为细胞词库导入的分组；自建或其他格式导入的分组只收文本格式，社区词库都不收。
         var rimeImport = new DictionaryCollectionsStore.Collection("c4", "Rime", "pinyin", "import", "", "rime", true, 1, 0);
         var scelImport = new DictionaryCollectionsStore.Collection("c5", "搜狗", "pinyin", "import", "", "scel", true, 1, 0);
+        var quickPhraseImport = new DictionaryCollectionsStore.Collection("c6", "快捷短语", "quickPhrase", "user", "", "", true, 1, 0);
         check(view.find("c2").acceptsImport("txt") && !view.find("c2").acceptsImport("scel"));
         check(rimeImport.acceptsImport("rime") && !rimeImport.acceptsImport("scel"));
         check(scelImport.acceptsImport("scel") && !view.find("c1").acceptsImport("txt"));
+        check(quickPhraseImport.acceptsImport("baidu_cphrase") && !quickPhraseImport.acceptsImport("txt"));
+        check(!view.find("c2").acceptsImport("baidu_cphrase"));
 
         check(DictionaryCollectionsStore.failureMessage("builtin_locked").contains("内置"));
         check(DictionaryCollectionsStore.failureMessage("import_malformed").equals("文件不完整或已损坏，请重新下载。"));

@@ -45,9 +45,11 @@ public final class DictionaryCollectionsStore {
     /** 一个命名词库；`sourceType` 是 `user`、`import` 或 `community`，社区词库带 `resourceId`，导入词库带来源格式 `sourceFormat`（其余为空串）。 */
     public record Collection(String id, String name, String kind, String sourceType, String resourceId,
                              String sourceFormat, boolean enabled, int entryCount, int pending) {
-        /** 能否作为某个格式文件的导入目标，与共享层 `import_text` 的来源规则一致：只收拼音、不收社区词库；细胞词库只能进同为细胞词库导入的分组。 */
+        /** 能否作为某个格式文件的导入目标；社区分组不可写，搜狗文件只能进同来源分组。 */
         public boolean acceptsImport(String format) {
-            if (!"pinyin".equals(kind) || "community".equals(sourceType)) return false;
+            if ("community".equals(sourceType)) return false;
+            if ("baidu_cphrase".equals(format)) return "quickPhrase".equals(kind);
+            if (!"pinyin".equals(kind)) return false;
             return !"scel".equals(format) || ("import".equals(sourceType) && "scel".equals(sourceFormat));
         }
     }
@@ -278,11 +280,12 @@ public final class DictionaryCollectionsStore {
     }
 
     /**
-     * 把一个文件导入成新的拼音词库。
+     * 把一个文件导入成新的词库分组。
      *
      * @param format client-services 的格式名（来自 {@link View#formats}）
      * @param name 新词库的名字，已经按 {@link #nameFromFile} 收好
      * @param bytes 文件内容；`scel` 这类二进制格式按 base64 传，其余按 UTF-8 文本传。文本格式收到 zip 压缩包时取里面的词库文本（见 {@link #textFromArchive}）
+     * @param kind 目标词库类型，如 `pinyin` 或 `quickPhrase`
      */
     public static Result<View> importFile(Context context, String format, String name, byte[] bytes) {
         return importFile(context, format, null, name, bytes);
@@ -290,6 +293,12 @@ public final class DictionaryCollectionsStore {
 
     /** 导入到已有分组时保留其名字、启停状态及共享去重规则。 */
     public static Result<View> importFile(Context context, String format, String id, String name, byte[] bytes) {
+        return importFile(context, format, id, name, bytes, "pinyin");
+    }
+
+    /** 导入到指定方案类型的新分组或已有分组。 */
+    public static Result<View> importFile(Context context, String format, String id, String name,
+            byte[] bytes, String kind) {
         if (bytes == null || bytes.length == 0) return Result.failed(failureMessage("import_empty"));
         if (!binaryFormat(format) && isZipArchive(bytes)) {
             bytes = textFromArchive(bytes);
@@ -300,7 +309,7 @@ public final class DictionaryCollectionsStore {
             return Result.failed(failureMessage("collections_too_large"));
         }
         try {
-            JSONObject request = action("import").put("name", name).put("kind", "pinyin").put("format", format);
+            JSONObject request = action("import").put("name", name).put("kind", kind).put("format", format);
             if (id != null) request.put("id", id);
             if (binaryFormat(format)) {
                 request.put("bytes_base64", java.util.Base64.getEncoder().encodeToString(bytes));
@@ -638,6 +647,8 @@ public final class DictionaryCollectionsStore {
         List<ImportSource> sources = new ArrayList<>(formats.size());
         if (formats.contains("txt")) {
             sources.add(new ImportSource("txt", "文本文件（.txt，或 Gboard 导出的 .zip）", new String[] {"text/plain", "application/zip"}));
+            sources.add(new ImportSource("baidu_cphrase", "百度个性短语（cphrase.ini）",
+                new String[] {"text/plain", "application/octet-stream", "*/*"}));
         }
         if (formats.contains("scel")) {
             sources.add(new ImportSource("scel", "搜狗细胞词库（.scel）", new String[] {"application/octet-stream", "*/*"}));

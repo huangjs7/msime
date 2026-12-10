@@ -22,6 +22,7 @@ import app.msime.android.ClearLearningCopy;
 import app.msime.android.CommunityCatalog;
 import app.msime.android.CommunityRequest;
 import app.msime.android.DictionaryCollectionsStore;
+import app.msime.android.dictionary.BaiduCustomPhraseImporter;
 import app.msime.android.InputFeatureToggle;
 import app.msime.android.KeyboardScheme;
 import app.msime.android.HttpBodyPolicy;
@@ -32,6 +33,7 @@ import app.msime.android.ViewPolicy;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -369,9 +371,11 @@ public final class LexiconPage extends ReloadingDetailPage {
         HostTask.run(this, context -> displayName(context, uri), displayName -> {
             if (model == null) return;
             String format = DictionaryCollectionsStore.formatForFile(displayName, chosen);
+            String name = "baidu_cphrase".equals(format) ? "百度个性短语"
+                : DictionaryCollectionsStore.nameFromFile(displayName);
             LexiconGroupDialogs.importTarget(requireContext(), model.view(), format,
-                DictionaryCollectionsStore.nameFromFile(displayName), (id, name) ->
-                    HostTask.run(this, context -> importFrom(context, uri, format, id, name), message -> {
+                name, (id, targetName) ->
+                    HostTask.run(this, context -> importFrom(context, uri, format, id, targetName), message -> {
                         MsToast.show(requireContext(), message == null ? DictionaryCollectionsStore.failureMessage("") : message);
                         reload(false);
                     }));
@@ -390,19 +394,42 @@ public final class LexiconPage extends ReloadingDetailPage {
             return "读取文件失败，请重新选择。";
         }
         if (bytes == null) return DictionaryCollectionsStore.failureMessage("collections_too_large");
+        int skipped = 0;
+        String kind = "pinyin";
+        if ("baidu_cphrase".equals(format)) {
+            BaiduCustomPhraseImporter.Parsed parsed;
+            try {
+                parsed = BaiduCustomPhraseImporter.parse(bytes);
+            } catch (IllegalArgumentException error) {
+                return "无法解码文件，请选择百度导出的 cphrase.ini。";
+            }
+            if (parsed.entries().isEmpty()) return "没有可转换的百度个性短语，跳过 "
+                + NumberPolicy.groupedCount(parsed.skippedRows()) + " 行，未导入内容。";
+            skipped = parsed.skippedRows();
+            bytes = parsed.tsv().getBytes(StandardCharsets.UTF_8);
+            format = "txt";
+            kind = "quickPhrase";
+        }
         DictionaryCollectionsStore.Result<DictionaryCollectionsStore.View> result =
-            DictionaryCollectionsStore.importFile(context, format, id, name, bytes);
+            DictionaryCollectionsStore.importFile(context, format, id, name, bytes, kind);
         if (!result.ok()) return result.failure();
         DictionaryCollectionsStore.ImportReport report = result.value().importReport();
         // 细胞词库导入后说明只供本机使用：第三方词库的整理成果属于原作者，社区发布会拦下这些词（.agents/notes/implemented/feature/2026-10-17-scel-community-publish-guard.md）。
         String personalUse = "scel".equals(format) ? "。" + SCEL_PERSONAL_USE_NOTICE : "";
-        if (report == null) return "已导入「" + name + "」" + personalUse;
+        if (report == null) {
+            StringBuilder message = new StringBuilder("已导入「").append(name).append("」");
+            if (skipped > 0) message.append("，").append(NumberPolicy.groupedCount(skipped)).append(" 行无法识别");
+            if ("quickPhrase".equals(kind)) message.append("；百度候选位置未迁移，也未按词频处理");
+            return message.append(personalUse).toString();
+        }
         StringBuilder message = new StringBuilder("已导入「").append(name).append("」，")
             .append(NumberPolicy.groupedCount(report.imported()));
         if (report.duplicates() > 0) message.append("，跳过重复 ").append(report.duplicates()).append(" 条");
-        if (report.failed() > 0) message.append("，").append(report.failed()).append(" 行无法识别");
+        int failed = report.failed() + skipped;
+        if (failed > 0) message.append("，").append(NumberPolicy.groupedCount(failed)).append(" 行无法识别");
         if (report.truncated()) message.append("，词库已满");
         if (!report.applicationNotice().isEmpty()) message.append("；").append(report.applicationNotice());
+        if ("quickPhrase".equals(kind)) message.append("；百度候选位置未迁移，也未按词频处理");
         return message.append(personalUse).toString();
     }
 

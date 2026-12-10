@@ -298,7 +298,7 @@ public final class TouchKeyStyleSmoke {
         check(TouchKeyStyle.Groups.offeredBy(AppEdition.FULL).equals(new TouchKeyStyle.Groups(true, true, true)),
             "full offers all three groups");
         check(TouchKeyStyle.Groups.offeredBy(AppEdition.of("pinyin", "quanpin,shuangpin", "quanpin", true))
-            .equals(new TouchKeyStyle.Groups(true, true, true)), "pinyin edition offers all three groups");
+            .equals(new TouchKeyStyle.Groups(true, false, false)), "pinyin edition exposes only the 26-key group");
         TouchKeyStyle.Groups wubi = TouchKeyStyle.Groups.offeredBy(AppEdition.of("wubi", "wubi", "wubi", false));
         check(wubi.equals(new TouchKeyStyle.Groups(true, true, false)) && wubi.any() && wubi.numberRow(),
             "wubi edition has 26 and 14 key faces but no nine-key group");

@@ -78,14 +78,15 @@ public final class AppEdition {
 
     /** 本版本是否提供这个 Engine 方案（`quanpin`、`wubi` 等偏好取值）。 */
     public boolean offers(String engineScheme) {
+        if ("pinyin".equals(id) && "shuangpin".equals(engineScheme)) return false;
         return inputSchemes == null || inputSchemes.contains(engineScheme);
     }
 
     /** 本版本是否带临时日语（本地模式 R）。不带时它的日文词典不随包，host-api 也始终把它关掉，键盘不列出这个入口。 */
     public boolean temporaryJapanese() { return temporaryJapanese; }
 
-    /** 本版本是否有不止一个方案可选；只有一个方案时没有「选方案」这回事。 */
+    /** 本版本是否有不止一个方案可选；Android 拼音版固定为全拼 26 键。 */
     public boolean offersSchemeChoice() {
-        return inputSchemes == null || inputSchemes.size() > 1;
+        return inputSchemes == null || (!"pinyin".equals(id) && inputSchemes.size() > 1);
     }
 }

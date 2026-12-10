@@ -202,7 +202,7 @@ public final class ExpressionPage extends ReloadingDetailPage {
         intelligence.toggle("候选带颜文字", null,
             mixed != null && mixed.optBoolean("kaomoji", false),
             checked -> savePreferences(edit -> mixedInput(edit).put("kaomoji", checked))).help("全拼（26 键或 9 键）、双拼输入时在候选里加入匹配的颜文字，排在同一个词的 emoji 之后").setEnabled(mixedEnabled);
-        // Android 是新接入快捷短语候选能力，旧文档缺字段按关闭处理，新装文档由 client-core 写入关闭。
+        // 拼音版默认混入快捷短语；显式设置仍优先，其他版本保留 Android 关闭默认。
         boolean quickPhrase = QuickPhrasePreferencePolicy.enabled(mixed);
         intelligence.toggle("快捷短语混输", null, quickPhrase,
             checked -> savePreferences(edit -> mixedInput(edit).put("quick_phrase", checked)))

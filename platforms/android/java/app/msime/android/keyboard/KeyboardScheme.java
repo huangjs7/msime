@@ -76,8 +76,9 @@ public enum KeyboardScheme {
         return this == HANDWRITING ? edition.defaultScheme() : engineScheme;
     }
 
-    /** 本版本的键盘是否提供这个入口：入口背后的方案在本版本里时提供。手写由 ML Kit 的 `zh-Hani-CN` 模型识别，只认汉字，所以只在提供中文方案的版本里有（full、拼音版、五笔版），日文、越南文和藏文版没有。与 client-core 的 `Edition::offers_touch_scheme` 一致。 */
+    /** 本版本的键盘是否提供这个入口；Android 拼音版只开放全拼 26 键，其它版本按 Engine 方案提供入口。 */
     public boolean offeredBy(AppEdition edition) {
+        if ("pinyin".equals(edition.id())) return this == QUANPIN;
         if (this != HANDWRITING) return edition.offers(engineScheme);
         for (KeyboardScheme candidate : values()) {
             if (candidate != HANDWRITING && isChineseScheme(candidate.engineScheme)

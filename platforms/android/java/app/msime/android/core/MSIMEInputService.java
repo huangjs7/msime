@@ -181,11 +181,12 @@ public final class MSIMEInputService extends InputMethodService {
     private final java.util.List<Button> candidateButtons = new java.util.ArrayList<>();
     final java.util.List<CandidateCanvasAssets.Word> candidateDecorationWords = new java.util.ArrayList<>();
     /**
-     * 候选条上有手指按着，这一帧的候选内容推迟到松开之后再画。
+     * 候选条上有手指按着，这一帧的候选内容推迟到松开之后再画，避免改掉手指按下时对应的候选。
      *
-     * <p>候选条每次 render 都 `removeAllViews` 再逐个挂回去，候选对象本身是复用的，但摘下来的那一瞬间框架就把这次按压变成 CANCEL，点击不再发出，用户看到的是「候选偶尔点不上」。候选内容又几乎每帧都在变（组字的异步回包、译文角标），所以这个窗口并不罕见。按钮通过 {@link #bindCandidateRenderRelease} 在按下状态真正清除后补一次 render，避免 ACTION_UP 早于点击和延迟松开时漏掉补帧。
+     * <p>候选内容会随组字和异步释义变化。按着时保留旧绑定，让这次点按仍对应原候选；松开后再原位更新按钮或在其他候选模式中重画。按钮通过 {@link #bindCandidateRenderRelease} 在按下状态真正清除后补一次 render，避免 ACTION_UP 早于点击和延迟松开时漏掉补帧。
      */
     boolean candidateRenderDeferred;
+    private boolean typingCharacterRender;
     /** 候选触摸保护延续到框架排队的点击之后；每次按下用独立标记，旧松开不能清掉下一次按下。 */
     private final java.util.Map<View, Object> candidateTouches = new java.util.WeakHashMap<>();
     /** 复用或就地换内容的候选按钮各自画的是哪一个候选；点按、长按都按它选词（#11816）。 */
@@ -5296,8 +5297,15 @@ public final class MSIMEInputService extends InputMethodService {
         clearQuickDeleteUndo();
         if (session == 0) return false;
         try {
-            return apply(timedEngineCall(() -> NativeClient.character(session, ascii, shifted)));
+            return applyTypedCharacter(timedEngineCall(() -> NativeClient.character(session, ascii, shifted)));
         } catch (JSONException | LinkageError error) { fail(error); return true; }
+    }
+
+    private boolean applyTypedCharacter(String response) throws JSONException {
+        boolean previous = typingCharacterRender;
+        typingCharacterRender = true;
+        try { return apply(response); }
+        finally { typingCharacterRender = previous; }
     }
 
     /** 带按下点的一键（`msime_client_touch_character`）：只由 {@link #type(char, View)} 在 {@link ImeTouchPoints#geometryFor} 给出几何代次时调用，其余与 {@link #character(int, boolean)} 相同；这时没有 Shift。 */
@@ -5306,7 +5314,8 @@ public final class MSIMEInputService extends InputMethodService {
         clearQuickDeleteUndo();
         if (session == 0) return false;
         try {
-            return apply(timedEngineCall(() -> NativeClient.touchCharacter(session, ascii, false, geometryId, x, y)));
+            return applyTypedCharacter(timedEngineCall(
+                () -> NativeClient.touchCharacter(session, ascii, false, geometryId, x, y)));
         } catch (JSONException | LinkageError error) { fail(error); return true; }
     }
 
@@ -13206,8 +13215,13 @@ public final class MSIMEInputService extends InputMethodService {
             && !imeTranslationSenses.active() && !hasNineKeyPunctuation && !imeEmailSuffixes.active()
             && !englishSuggestionsActive() && !hasDiagnostic && !directEnglishActive();
         JSONObject stripSnapshot = imeCandidateStrip.prepare(continuousStrip);
+        boolean reuseStripViews = stripSnapshot != null && imeCandidateStrip.canReuseViews(candidates);
+        boolean fastStripRender = typingCharacterRender && reuseStripViews && !candidatePanelOpen
+            && !ViewPolicy.isVisible(expandedCandidateScroll) && !ViewPolicy.isVisible(moreToolsScroll)
+            && !imeNineKeyPanel.eligible() && !candidateAppearance.externalSkin()
+            && candidateAppearance.canvas() == null;
         candidateDecorationWords.clear();
-        candidates.removeAllViews();
+        if (!reuseStripViews) candidates.removeAllViews();
         if (verticalCandidates != null) verticalCandidates.removeAllViews();
         if (expandCandidates != null) ViewPolicy.hide(expandCandidates);
         if (closePrediction != null) ViewPolicy.hide(closePrediction);
@@ -13240,7 +13254,8 @@ public final class MSIMEInputService extends InputMethodService {
         } else if (englishSuggestionsActive()) {
             renderEnglishSuggestions(activeCandidates);
         } else if (stripSnapshot != null) {
-            imeCandidateStrip.render(stripSnapshot, candidates, horizontalCandidateScroll);
+            imeCandidateStrip.render(stripSnapshot, candidates, horizontalCandidateScroll,
+                reuseStripViews, fastStripRender);
             if (expandCandidates != null && expandAllowed
                     && (strictCandidatePage(view, "page_count") > 1 || imeNineKeyPanel.eligible()))
                 ViewPolicy.show(expandCandidates);
@@ -13278,19 +13293,23 @@ public final class MSIMEInputService extends InputMethodService {
         }
         if (hasDiagnostic) closeCandidatePanel();
         // 数字行选词绑定画出来的这一批：换代换了视图但还没有重画时，数字键不选到那一格的新词（#11816）。
-        drawnVisibleCandidates.clear();
-        if (entries != null) for (int slot = 0; slot < entries.length(); slot++) {
-            JSONObject candidate = entries.optJSONObject(slot);
-            if (candidate == null || !AiPendingCandidatePolicy.isVisible(
-                    InputViewValuePolicy.integer(candidate, "source", -1))) continue;
-            drawnVisibleCandidates.add(candidate);
+        if (!fastStripRender) {
+            drawnVisibleCandidates.clear();
+            if (entries != null) for (int slot = 0; slot < entries.length(); slot++) {
+                JSONObject candidate = entries.optJSONObject(slot);
+                if (candidate == null || !AiPendingCandidatePolicy.isVisible(
+                        InputViewValuePolicy.integer(candidate, "source", -1))) continue;
+                drawnVisibleCandidates.add(candidate);
+            }
         }
-        resetCandidateScrollIfViewChanged();
-        imeCandidates.renderExpandedCandidates();
+        resetCandidateScrollIfViewChanged(!fastStripRender);
+        if (!fastStripRender) imeCandidates.renderExpandedCandidates();
         if (ViewPolicy.isVisible(moreToolsScroll))
             imeFunctionPanel.renderMoreTools();
-        imeStyler.applySkin();
-        imeToolbar.styleTopRow();
+        if (!fastStripRender) {
+            imeStyler.applySkin();
+            imeToolbar.styleTopRow();
+        }
     }
 
     /** 在候选条或展开面板里是否有尚未结束的触摸或排队点击。 */
@@ -13334,16 +13353,23 @@ public final class MSIMEInputService extends InputMethodService {
      * (pause rerank, online rows, a released tail; see {@link CandidateScrollAnchor}).
      */
     private void resetCandidateScrollIfViewChanged() {
+        resetCandidateScrollIfViewChanged(true);
+    }
+
+    private void resetCandidateScrollIfViewChanged(boolean resetPosition) {
         if (view == null) {
             candidateScrollAnchor.forget();
-            if (horizontalCandidateScroll != null) horizontalCandidateScroll.scrollTo(0, 0);
-            if (verticalCandidateScroll != null) verticalCandidateScroll.scrollTo(0, 0);
+            if (resetPosition) {
+                if (horizontalCandidateScroll != null) horizontalCandidateScroll.scrollTo(0, 0);
+                if (verticalCandidateScroll != null) verticalCandidateScroll.scrollTo(0, 0);
+            }
             return;
         }
         long nextSession = CandidateGlossPolicy.strictOr(view.opt("session"), session);
         long nextGeneration = CandidateGlossPolicy.strictOr(view.opt("generation"), -1);
         int nextPage = strictCandidatePage(view, "page");
-        if (!candidateScrollAnchor.moved(nextSession, nextGeneration, nextPage)) return;
+        boolean changed = candidateScrollAnchor.moved(nextSession, nextGeneration, nextPage);
+        if (!changed || !resetPosition) return;
         if (horizontalCandidateScroll != null)
             horizontalCandidateScroll.post(() -> horizontalCandidateScroll.scrollTo(0, 0));
         if (verticalCandidateScroll != null)

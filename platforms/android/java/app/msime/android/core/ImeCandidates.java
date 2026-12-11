@@ -206,27 +206,25 @@ final class ImeCandidates {
     /** 横向完整候选条的一个按钮；由 {@link ImeCandidateStrip} 按位置复用，每次 render 经 {@link #bindStripCandidateButton} 换上当前候选。 */
     KeyboardPressButton newStripCandidateButton() {
         KeyboardPressButton button = candidateButton();
+        ViewPolicy.bindClick(button, () -> s.selectStripCandidate(button, s.drawnCandidate(button)));
         s.bindCandidateRenderRelease(button);
+        button.setOnLongClickListener(ignored -> {
+            JSONObject current = s.resolveDrawnCandidate(s.drawnCandidate(button));
+            if (current == null) { s.noticeCandidateStale(); return true; }
+            JSONObject id = current.optJSONObject("id");
+            if (id == null) return true;
+            int source = InputViewValuePolicy.integer(current, "source", -1);
+            if (!AiPendingCandidatePolicy.offersMenu(source)) return false;
+            String text = s.chineseCandidateOutput(InputViewValuePolicy.textOr(current, "text", ""), s.view,
+                source);
+            return openGlossCard(button, -1, id, text, current, false);
+        });
         return button;
     }
 
     /** 横向完整候选按全局身份选择，点击不再依赖引擎当前页的槽位。按钮会复用：点击和长按每次都重新绑到这一代的候选与快照上。 */
-    void bindStripCandidateButton(KeyboardPressButton button, JSONObject snapshot, JSONObject candidate,
-                                  int visibleSlot) {
-        ViewPolicy.bindClick(button, () -> s.selectStripCandidate(button, candidate));
-        if (AiPendingCandidatePolicy.offersMenu(InputViewValuePolicy.integer(candidate, "source", -1)))
-            button.setOnLongClickListener(ignored -> {
-                // 长按按画出来的这个候选：换代后它能按文字找回来，找不回来就提示，不静默丢弃（#11816）。
-                JSONObject drawn = s.resolveDrawnCandidate(candidate);
-                if (drawn == null) { s.noticeCandidateStale(); return true; }
-                JSONObject drawnId = drawn.optJSONObject("id");
-                if (drawnId == null) return true;
-                String text = s.chineseCandidateOutput(InputViewValuePolicy.textOr(drawn, "text", ""), s.view,
-                    InputViewValuePolicy.integer(drawn, "source", -1));
-                return openGlossCard(button, -1, drawnId, text, drawn, false, snapshot);
-            });
-        else button.setOnLongClickListener(null);
-        // 放在绑长按之后：setOnLongClickListener 总会把按钮设成可长按，updateCandidateButton 再按来源改回去。
+    void bindStripCandidateButton(KeyboardPressButton button, JSONObject candidate, int visibleSlot) {
+        // 点击与长按监听在按钮创建时只绑定一次；这一行只更新当前候选，避免每次敲键分配新闭包。
         s.updateCandidateButton(button, candidate, visibleSlot, visibleSlot);
     }
 

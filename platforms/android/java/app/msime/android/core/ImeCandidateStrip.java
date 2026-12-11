@@ -9,6 +9,7 @@ import org.json.JSONObject;
 
 /** 触屏横向完整候选条；保留全局身份，每次只取建得出来的那一批，接近尾部才继续取、继续建按钮。 */
 final class ImeCandidateStrip {
+    private static final int BATCH = 12;
     private final MSIMEInputService s;
     private JSONObject snapshot;
     private JSONObject sourceView;
@@ -16,6 +17,7 @@ final class ImeCandidateStrip {
     private LinearLayout list;
     private LinearLayout observedList;
     private HorizontalScrollView scroll;
+    private HorizontalScrollView observedScroll;
     /** 这一代取来的候选，座位从 0 起连续；只是这一代的前一段，滚近尾部时再取下一批接上。 */
     private JSONArray entries;
     /** 这一代取到放出来的末尾之后又要过一次，引擎没有更多可放。 */
@@ -63,10 +65,10 @@ final class ImeCandidateStrip {
         if (!MSIMEInputService.sameCandidateVersion(snapshot, s.view) && keepsPosition(s.view)) rememberFirstVisible();
         try {
             // 同一代换了视图（释义晚到）取回已经建出来的数量，滚动位置不被截掉；追加时放出尾部换的代取回记下的数量；其余换代只取第一批。
-            int wanted = CandidateGridBatchPolicy.BATCH;
+            int wanted = BATCH;
             // 晚到的换代（停顿重排、在线候选）保持滚动位置，也就要建回同样多的按钮，否则位置会被截到第一批的宽度。
             if (MSIMEInputService.sameCandidateVersion(snapshot, s.view) || keepsPosition(s.view))
-                wanted = BoundsPolicy.atLeast(built, CandidateGridBatchPolicy.BATCH);
+                wanted = BoundsPolicy.atLeast(built, BATCH);
             else if (CandidateGlossPolicy.strictOr(s.view.opt("session"), Long.MIN_VALUE) == carriedSession
                     && CandidateGlossPolicy.strictOr(s.view.opt("generation"), -1) == carriedGeneration)
                 wanted = carriedCount;
@@ -82,7 +84,15 @@ final class ImeCandidateStrip {
         }
     }
 
-    void render(JSONObject current, LinearLayout target, HorizontalScrollView viewport) {
+    boolean canReuseViews(LinearLayout target) {
+        if (list != target || visible != target.getChildCount()) return false;
+        for (int index = 0; index < visible; index++)
+            if (list.getChildAt(index) != pool.get(index)) return false;
+        return true;
+    }
+
+    void render(JSONObject current, LinearLayout target, HorizontalScrollView viewport,
+            boolean reuseViews, boolean styleNewButtons) {
         long nextSession = CandidateGlossPolicy.strictOr(current.opt("session"), Long.MIN_VALUE);
         long nextGeneration = CandidateGlossPolicy.strictOr(current.opt("generation"), -1);
         boolean same = nextSession == renderedSession && nextGeneration == renderedGeneration;
@@ -95,12 +105,16 @@ final class ImeCandidateStrip {
         renderedSession = nextSession;
         renderedGeneration = nextGeneration;
         int previous = built;
+        boolean reuseAttachedViews = reuseViews && list == target && canReuseViews(target);
         list = target;
         scroll = viewport;
         entries = current.optJSONArray("candidates");
         built = 0;
         visible = 0;
-        scroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> appendIfNeeded());
+        if (observedScroll != scroll) {
+            observedScroll = scroll;
+            scroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> appendIfNeeded());
+        }
         // 每个键盘视图只装一次布局监听；同代重画仍使用最新的列表和快照。
         if (observedList != list) {
             observedList = list;
@@ -111,12 +125,14 @@ final class ImeCandidateStrip {
         int total = entries == null ? 0 : entries.length();
         // 换了一代只先建第一批；之前滚远时多出来的按钮留两批备用，其余放掉，不长期占着内存。
         if (!same && !carried && !kept) {
-            int retained = 2 * CandidateGridBatchPolicy.BATCH;
+            int retained = 2 * BATCH;
             if (pool.size() > retained) pool.subList(retained, pool.size()).clear();
         }
         java.util.List<String> before = kept ? new java.util.ArrayList<>(builtKeys) : java.util.List.of();
         builtKeys.clear();
-        add(CandidateGridBatchPolicy.initialCount(total, previous, same || carried || kept), false);
+        add(CandidateGridBatchPolicy.initialCount(total, previous, same || carried || kept),
+            styleNewButtons, reuseAttachedViews, true);
+        while (reuseAttachedViews && list.getChildCount() > visible) list.removeViewAt(visible);
         if (kept) keepFirstVisible(before);
         else if (!same && !carried) scroll.scrollTo(0, 0);
     }
@@ -182,7 +198,7 @@ final class ImeCandidateStrip {
         if (!CandidateGridBatchPolicy.shouldAppend(built, known, scroll.getScrollX(),
                 scroll.getWidth(), list.getWidth())) return;
         if (built == loaded && !fetchMore()) return;
-        add(CandidateGridBatchPolicy.nextCount(built, entries.length()), true);
+        add(Math.min(entries.length(), built + BATCH), true);
     }
 
     /** 取下一批接到 {@link #entries} 后面；取到了返回真。取到放出来的末尾之后再要会让引擎放出暂扣的尾部，那会换一代、座位可能重排，这时按新的一代重画。 */
@@ -190,7 +206,7 @@ final class ImeCandidateStrip {
         int loaded = entries.length();
         JSONObject next;
         try {
-            next = s.candidateRangeSnapshot(loaded, CandidateGridBatchPolicy.BATCH);
+            next = s.candidateRangeSnapshot(loaded, BATCH);
         } catch (JSONException | LinkageError error) {
             s.fail(error);
             return false;
@@ -199,7 +215,7 @@ final class ImeCandidateStrip {
             // candidateRangeSnapshot 已经把视图换成新的一代，已建按钮的身份全部过期（点了也不会选）。等这次滚动回调走完再按新的一代重画，取回并建回这么多。
             carriedSession = CandidateGlossPolicy.strictOr(next.opt("session"), Long.MIN_VALUE);
             carriedGeneration = CandidateGlossPolicy.strictOr(next.opt("generation"), -1);
-            carriedCount = loaded + CandidateGridBatchPolicy.BATCH;
+            carriedCount = loaded + BATCH;
             scroll.post(s::render);
             return false;
         }
@@ -212,21 +228,38 @@ final class ImeCandidateStrip {
         return true;
     }
 
-    private void add(int target, boolean style) {
+    private void add(int target, boolean styleNewButtons) {
+        add(target, styleNewButtons, false, false);
+    }
+
+    private void add(int target, boolean style, boolean reuseAttachedViews, boolean styleOnlyIfReattached) {
         while (built < target) {
             JSONObject candidate = entries.optJSONObject(built++);
             if (candidate == null || !AiPendingCandidatePolicy.isVisible(
                     InputViewValuePolicy.integer(candidate, "source", -1))) continue;
-            if (visible == pool.size()) pool.add(s.imeCandidates.newStripCandidateButton());
-            KeyboardPressButton button = pool.get(visible);
-            s.imeCandidates.bindStripCandidateButton(button, snapshot, candidate, visible++);
+            boolean newButton = visible == pool.size();
+            if (newButton) pool.add(s.imeCandidates.newStripCandidateButton());
+            int buttonIndex = visible++;
+            KeyboardPressButton button = pool.get(buttonIndex);
+            s.imeCandidates.bindStripCandidateButton(button, candidate, buttonIndex);
             builtKeys.add(CandidateScrollAnchor.key(InputViewValuePolicy.textOr(candidate, "text", ""),
                 InputViewValuePolicy.integer(candidate, "source", -1)));
             // render 前候选行已经 removeAllViews，池里的按钮这时都没有父视图；万一还挂在别处，先摘下来再挂。
-            if (button.getParent() instanceof android.view.ViewGroup parent) parent.removeView(button);
-            list.addView(button, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-            if (style) s.imeStyler.applySkinToView(button, true, s.skin);
+            boolean alreadyInPosition = reuseAttachedViews && button.getParent() == list
+                && list.indexOfChild(button) == buttonIndex;
+            if (!alreadyInPosition) {
+                if (button.getParent() instanceof android.view.ViewGroup parent) parent.removeView(button);
+                android.view.ViewGroup.LayoutParams params = button.getLayoutParams();
+                if (!(params instanceof LinearLayout.LayoutParams linearParams)
+                        || linearParams.width != LinearLayout.LayoutParams.WRAP_CONTENT
+                        || linearParams.height != LinearLayout.LayoutParams.WRAP_CONTENT) {
+                    params = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                }
+                list.addView(button, params);
+            }
+            if (style && (!styleOnlyIfReattached || !alreadyInPosition))
+                s.imeStyler.applySkinToView(button, true, s.skin);
         }
     }
 }

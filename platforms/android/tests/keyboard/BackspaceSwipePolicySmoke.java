@@ -6,16 +6,16 @@ public final class BackspaceSwipePolicySmoke {
         float density = 2f;
         // 26 键第三排的删除键：上面还有两排键和工具栏，上沿在 300 px。
         float keyTop = 300f;
-        check(BackspaceSwipePolicy.armLine(keyTop, density) == 220f, "arm line sits 40 dp above the key");
+        check(BackspaceSwipePolicy.armLine(keyTop, density) == 236f, "arm line sits 32 dp above the key");
         check(BackspaceSwipePolicy.next(Phase.IDLE, keyTop + 10, keyTop, density) == Phase.IDLE,
             "a press inside the key stays a delete");
         check(BackspaceSwipePolicy.next(Phase.IDLE, keyTop - 15, keyTop, density) == Phase.IDLE,
             "a small drift above the key does not reveal the box");
         check(BackspaceSwipePolicy.next(Phase.IDLE, keyTop - 16, keyTop, density) == Phase.REVEALED,
             "8 dp above the key reveals the box");
-        check(BackspaceSwipePolicy.next(Phase.REVEALED, 221f, keyTop, density) == Phase.REVEALED,
+        check(BackspaceSwipePolicy.next(Phase.REVEALED, 237f, keyTop, density) == Phase.REVEALED,
             "below the arm line the box is not armed");
-        check(BackspaceSwipePolicy.next(Phase.REVEALED, 220f, keyTop, density) == Phase.ARMED,
+        check(BackspaceSwipePolicy.next(Phase.REVEALED, 236f, keyTop, density) == Phase.ARMED,
             "reaching the box arms it");
         check(BackspaceSwipePolicy.next(Phase.IDLE, 100f, keyTop, density) == Phase.ARMED,
             "a fast swipe straight into the box arms it");
@@ -43,7 +43,7 @@ public final class BackspaceSwipePolicySmoke {
             "sliding back out never cancels spelling or editor text");
 
         BackspaceSwipePolicy.Box box = BackspaceSwipePolicy.box(900f, keyTop, 1000f, 1080f, density);
-        check(box.bottom() == 220f && box.top() == 140f, "the box ends at the arm line and is 40 dp tall");
+        check(box.bottom() == 236f && box.top() == 156f, "the box ends at the arm line and is 40 dp tall");
         check(box.right() <= 1080f - 8f && box.right() - box.left() == 320f,
             "the box is at least 160 dp wide and stays inside the right edge");
         BackspaceSwipePolicy.Box wide = BackspaceSwipePolicy.box(400f, keyTop, 560f, 1080f, density);

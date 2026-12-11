@@ -5418,9 +5418,9 @@ public final class MSIMEInputService extends InputMethodService {
         } catch (JSONException | LinkageError error) { fail(error); }
     }
 
-    /** 用户点击仍完整的组字时进入临时编辑；丢标记、选区或文本改写仍走原先的结束路径。 */
+    /** 用户点击仍完整的组字时移动组字光标；丢标记、选区或文本改写仍走原先的结束路径。 */
     private boolean editCompositionSelection(int start, int end, int newStart, int newEnd) {
-        if (!spellingEditorEnabled || !compositionEditable() || connection == null || editorCompositionSuppressed) return false;
+        if (!compositionEditable() || connection == null || editorCompositionSuppressed) return false;
         String editing = InputViewValuePolicy.editingText(view);
         String composing = composingText(view, editing, true);
         int prefix = chineseOutput(InputViewValuePolicy.textOr(view, "phrase_prefix", ""), view).length();
@@ -5439,7 +5439,6 @@ public final class MSIMEInputService extends InputMethodService {
         // 只有实际移动组字光标才进入编辑；普通打字的末尾回报不应打开面板。
         if (target == InputViewValuePolicy.integer(view, "caret_position", editing.length())) return true;
         moveCompositionCaret(target);
-        imeCompositionEditor.open();
         return true;
     }
 

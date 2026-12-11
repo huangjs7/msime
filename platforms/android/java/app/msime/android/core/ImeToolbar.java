@@ -334,11 +334,6 @@ final class ImeToolbar {
             s.imePanels.showLocalInputMenu();
             return true;
         });
-        // 点击现有标题进入临时放大编辑，不在细小的标题里直接定位。
-        s.preedit.setOnClickListener(ignored -> {
-            s.imeKeyFeedback.playFeedback(s.preedit);
-            s.imeCompositionEditor.open();
-        });
         ViewPolicy.setClickable(s.preedit, false);
         LinearLayout preeditFrame = LayoutPolicy.row(s);
         ViewPolicy.setStartCenteredVertically(preeditFrame);

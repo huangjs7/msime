@@ -9,7 +9,7 @@ public final class BackspaceSwipePolicy {
     /** 手指高出删除键上沿这么多才弹出框，免得按键时手指轻微上移就误触。 */
     public static final float REVEAL_DP = 8f;
     /** 待命线通常在键上沿往上这么多：手指要明确地再往上滑一段。 */
-    public static final float ARM_DP = 40f;
+    public static final float ARM_DP = 32f;
     /** 框的高度。 */
     public static final float BOX_HEIGHT_DP = 40f;
     /** 键上方空间充足时，框至少保留的高度。 */

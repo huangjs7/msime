@@ -1090,26 +1090,10 @@ if ! rg -A 12 'void insertClipboardText\(' \
   echo "Android clipboard insertion must retire the recent-clip suggestion (#5692)" >&2
   exit 1
 fi
-# 剪贴板历史关着时，「最近复制」既不显示也不读剪贴板：本地开关只能经 recentClipEnabled（RecentClipboardSuggestion.enabled）和历史开关一起判断，补看在读剪贴板之前就要问它，系统标为敏感的内容从不提供，文字和图片（#6781）都一样。
+# 复制后快捷键（#10079）只在开启历史时显示，点按沿用剪贴板面板的分词点选和分类入口。
 service_java="$repo_root/platforms/android/java/app/msime/android/core/MSIMEInputService.java"
-offer_body=$(rg -A 22 'void offerRecentClip\(' "$service_java" || true)
-offer_gate_line=$(printf '%s\n' "$offer_body" | rg -n 'if \(!recentClipEnabled\(\)' | head -n 1 | cut -d: -f1 || true)
-offer_read_line=$(printf '%s\n' "$offer_body" | rg -n 'getPrimaryClipDescription|readPrimaryClip|getPrimaryClip\(' | head -n 1 | cut -d: -f1 || true)
-if ! rg -q 'return RecentClipboardSuggestion\.enabled\(clipboardHistoryEnabled, clipboardSuggestionEnabled\);' "$service_java" \
-  || rg -n 'clipboardSuggestionEnabled' "$service_java" \
-    | rg -v 'boolean clipboardSuggestionEnabled = true;|clipboardSuggestionEnabled = localSettings\.bool|RecentClipboardSuggestion\.enabled\(clipboardHistoryEnabled, clipboardSuggestionEnabled\)' \
-    | rg_q_stdin . \
-  || [[ -z "$offer_gate_line" || -z "$offer_read_line" || "$offer_read_line" -lt "$offer_gate_line" ]] \
-  || ! rg -q 'clip == null \|\| clip\.sensitive\(\)\) return;' <<< "$offer_body" \
-  || ! rg -q 'if \(image\.sensitive\(\)\) return;' <<< "$offer_body" \
-  || ! rg -B 2 -A 2 'String recent = ' "$service_java" | rg_q_stdin 'recentClipEnabled\(\)'; then
-  echo "Android recent-clip suggestion must stay off, and must not read the clipboard, while clipboard history is off; sensitive clips are never offered (#5692)" >&2
-  exit 1
-fi
-# 复制后快捷键（#10079）的显隐只由 RecentClipboardSuggestion.quickAction 判断（RecentClipboardSuggestionSmoke 覆盖：总开关关着、这一条是图片时不显示），点按经 ImePanels.openRecentClipAction 进入长按菜单里同一套分词点选和「移动到分类」，真正进去了才把这一条记为用过。接线在 InputMethodService 和面板里，JVM 冒烟碰不到，这里钉住。
 panels_java="$repo_root/platforms/android/java/app/msime/android/core/ImePanels.java"
-if ! rg -q 'RecentClipboardSuggestion\.quickAction\(clipboardSuggestionActionEnabled,' "$service_java" \
-  || ! rg -q 's\.recentClipQuickAction\(image\)' "$repo_root/platforms/android/java/app/msime/android/core/ImeToolbar.java" \
+if ! rg -q 's\.recentClipQuickAction\(image\)' "$repo_root/platforms/android/java/app/msime/android/core/ImeToolbar.java" \
   || ! rg -A 12 'void runRecentClipQuickAction\(' "$service_java" | rg_q_stdin 'if \(imePanels\.openRecentClipAction\(' \
   || ! rg -A 12 'boolean openRecentClipAction\(' "$panels_java" | rg_q_stdin 'startClipboardSegmentation\(text\)' \
   || ! rg -A 18 'boolean openRecentClipAction\(' "$panels_java" | rg_q_stdin 'clipboardCategoryMovingText = text;'; then

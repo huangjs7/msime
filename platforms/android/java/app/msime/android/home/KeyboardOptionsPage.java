@@ -399,7 +399,7 @@ public class KeyboardOptionsPage extends ReloadingDetailPage {
         GroupCard clipboard = GroupCard.add(sectionColumn(target, "工具栏"), "剪贴板");
         clipboard.headerAction(clipboardExport.button());
         clipboard.nav("导出文件夹", null, state.exportDirectory(), clipboardExport::choose).help("全文保存为 TXT；自选目录只在本机生效");
-        // 剪贴板历史关着时键盘不显示最近复制，也不为它读剪贴板（RecentClipboardSuggestion.enabled），这一项跟着置灰。
+        // 最近复制只临时显示，不依赖剪贴板历史；分词或分类快捷键仍需要历史。
         boolean clipboardHistory = preferences.optBoolean("clipboard_history", false);
         // 复制后快捷键（#10079）挂在最近复制那一行上：最近复制关着时置灰，快捷键总开关关着时功能单选也置灰。开关切换后保存成功不重画页面，所以由这里直接更新两行的置灰状态。
         boolean[] quickActionState = {settings.bool(AndroidLocalSettings.CLIPBOARD_SUGGESTION),
@@ -410,14 +410,13 @@ public class KeyboardOptionsPage extends ReloadingDetailPage {
             if (quickActionRows[1] != null)
                 quickActionRows[1].setEnabled(clipboardHistory && quickActionState[0] && quickActionState[1]);
         };
-        GroupCard.Row recentClipRow = clipboard.toggle("工具栏显示最近复制", null,
+        clipboard.toggle("工具栏显示最近复制", null,
             quickActionState[0],
             checked -> {
                 quickActionState[0] = checked;
                 syncQuickActionRows.run();
                 saveLocalSetting(AndroidLocalSettings.CLIPBOARD_SUGGESTION, checked);
-            }).help("复制文字或图片后一分钟内，键盘顶部显示这条内容：文字点按即可粘贴，图片在支持收图片的输入框里点按即可发送；需先在「隐私」里打开剪贴板历史。隐私模式、密码框和系统标为敏感的内容不显示");
-        recentClipRow.setEnabled(clipboardHistory);
+            }).help("复制后读取当前剪贴板并在键盘顶部显示 30 秒，点文字可粘贴，图片仅在支持的输入框可发送；临时内容不保存到历史。隐私模式、密码框和系统标为敏感的内容不显示");
         quickActionRows[0] = clipboard.toggle("复制后自动显示快捷键", null,
             quickActionState[1],
             checked -> {

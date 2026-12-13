@@ -9,7 +9,7 @@ package app.msime.android;
  */
 public final class RecentClipboardSuggestion {
     /** 复制之后显示多久。 */
-    public static final long WINDOW_MS = 60_000;
+    public static final long WINDOW_MS = 30_000;
     /** 工具栏上最多显示多少个字（按 Unicode 码点），多出的用省略号。 */
     public static final int PREVIEW_CODE_POINTS = 40;
 
@@ -20,11 +20,9 @@ public final class RecentClipboardSuggestion {
     private long copiedAtMs;
     private String dismissedIdentity;
 
-    /**
-     * 工具栏是否提供「最近复制」。剪贴板历史关着时一律不提供，也不为它读系统剪贴板：用户关掉历史，就是不想让键盘接触复制的内容；历史开着时听本地开关 `platform.android.clipboard_suggestion`（默认开）。
-     */
-    public static boolean enabled(boolean clipboardHistoryEnabled, boolean suggestionSetting) {
-        return clipboardHistoryEnabled && suggestionSetting;
+    /** 最近复制只在本次键盘会话中短暂显示，不依赖持久化的剪贴板历史。 */
+    public static boolean enabled(boolean suggestionSetting) {
+        return suggestionSetting;
     }
 
     /** 复制后快捷键（#10079）的功能：进入分词点选。取值即本地设置 `platform.android.clipboard_suggestion_action_kind` 的存储值。 */
@@ -100,6 +98,14 @@ public final class RecentClipboardSuggestion {
         return BoundsPolicy.nonNegative(copiedAtMs + WINDOW_MS - nowMs);
     }
 
+    /** 系统通知了一次新的复制：即使文字相同，也允许这一条重新显示。 */
+    public void copied() {
+        dismissedIdentity = null;
+        identity = null;
+        text = null;
+        imageMimeType = null;
+    }
+
     /** 用户用过或关掉了这一条：收起，同一条不再出现。 */
     public void dismiss() {
         if (identity != null) dismissedIdentity = identity;
@@ -111,7 +117,11 @@ public final class RecentClipboardSuggestion {
     private boolean live(long nowMs) {
         if (identity == null || (text == null && imageMimeType == null)) return false;
         // 复制时刻比现在还晚（系统时钟被往回调过）时按刚复制处理，窗口仍从复制时刻算起。
-        return nowMs - copiedAtMs <= WINDOW_MS;
+        if (nowMs - copiedAtMs <= WINDOW_MS) return true;
+        identity = null;
+        text = null;
+        imageMimeType = null;
+        return false;
     }
 
     /** 工具栏上的预览：连续的空白（含换行）并成一个空格，去掉首尾空白，太长时截断加省略号。 */

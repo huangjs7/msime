@@ -480,7 +480,7 @@ public final class MSIMEInputService extends InputMethodService {
     /** 本地设置「剪贴板删除数据验证」；访客模式下即使关闭也要求认证。 */
     boolean clipboardDeleteAuthenticationEnabled;
     private ImeInlineAutofill inlineAutofill;
-    /** 本地设置 `platform.android.clipboard_suggestion` 的值；工具栏是否真的显示最近复制，还要看剪贴板历史开没开，一律问 {@link #recentClipEnabled()}。 */
+    /** 本地设置 `platform.android.clipboard_suggestion` 的值；控制短暂的快捷粘贴提示，不保存剪贴板历史。 */
     boolean clipboardSuggestionEnabled = true;
     /** 本地设置 `platform.android.clipboard_suggestion_action`：最近复制那一行是否带分词或分类快捷键（#10079）。 */
     boolean clipboardSuggestionActionEnabled = true;
@@ -9160,11 +9160,13 @@ public final class MSIMEInputService extends InputMethodService {
     /**
      * 把系统剪贴板里刚复制的那一条交给工具栏的「最近复制」（#5692）；复制的是一张图片时交的是它的身份和类型（#6781），发不发得出去由 {@link #recentImageSendable} 按当前输入框决定。
      *
-     * <p>`copiedNow` 为真时是复制监听：这一下就是用户刚复制的，系统给不出复制时刻也按现在算。为假时是弹出键盘时的补看：先只读剪贴板的描述（不读内容）看复制时刻，过了显示窗口就不读内容；读不到复制时刻时不提供，免得一条很久以前的内容被当成刚复制的。系统标为敏感的内容、剪贴板历史或本地开关关着、隐私模式和密码类输入框都不提供，前两种连剪贴板都不读。
+     * <p>`copiedNow` 为真时是复制监听：这一下就是用户刚复制的，系统给不出复制时刻也按现在算。为假时是弹出键盘时的补看：先只读剪贴板的描述（不读内容）看复制时刻，过了显示窗口就不读内容；读不到复制时刻时不提供，免得一条很久以前的内容被当成刚复制的。系统标为敏感的内容、快捷提示开关关着、隐私模式和密码类输入框都不提供。
      */
     void offerRecentClip(boolean copiedNow) {
-        if (!recentClipEnabled() || !imePrivacyGate.allows(ImePrivacyGate.Record.CLIPBOARD_HISTORY)) return;
+        if (copiedNow) recentClip.copied();
         try {
+            if (!recentClipEnabled() || !imePrivacyGate.allows(ImePrivacyGate.Record.CLIPBOARD_HISTORY)
+                    || (copiedNow && !isInputViewShown())) return;
             ClipboardManager manager = getSystemService(ClipboardManager.class);
             if (manager == null || !manager.hasPrimaryClip()) return;
             long now = System.currentTimeMillis();
@@ -9187,14 +9189,15 @@ public final class MSIMEInputService extends InputMethodService {
             }
         } catch (SecurityException error) {
             return;
+        } finally {
+            // 新复制若是敏感内容或空内容，也立即收起上一条提示。
+            if (copiedNow && isInputViewShown()) render();
         }
-        // 弹出键盘时的补看紧跟着就会 render，这里只为复制监听重画。
-        if (copiedNow) render();
     }
 
-    /** 工具栏是否提供「最近复制」：剪贴板历史和本地开关都开着，见 {@link RecentClipboardSuggestion#enabled}。 */
+    /** 工具栏是否提供短暂的「最近复制」提示。 */
     private boolean recentClipEnabled() {
-        return RecentClipboardSuggestion.enabled(clipboardHistoryEnabled, clipboardSuggestionEnabled);
+        return RecentClipboardSuggestion.enabled(clipboardSuggestionEnabled);
     }
 
     /**
@@ -9335,7 +9338,7 @@ public final class MSIMEInputService extends InputMethodService {
 
     /** 最近复制那一行现在该显示的快捷键（#10079），见 {@link RecentClipboardSuggestion#quickAction}；`image` 为真时这一条是图片。 */
     String recentClipQuickAction(boolean image) {
-        return RecentClipboardSuggestion.quickAction(clipboardSuggestionActionEnabled,
+        return RecentClipboardSuggestion.quickAction(clipboardHistoryEnabled && clipboardSuggestionActionEnabled,
             clipboardSuggestionActionKind, image);
     }
 

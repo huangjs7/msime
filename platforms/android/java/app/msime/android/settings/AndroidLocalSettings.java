@@ -95,7 +95,7 @@ public final class AndroidLocalSettings {
     public static final String CLIPBOARD_COLUMNS = "platform.android.clipboard_columns";
     /** 剪贴板详情底部「插入」「返回」操作行的水平对齐，默认左对齐，只在本机。 */
     public static final String CLIPBOARD_DETAIL_ACTION_ALIGNMENT = "platform.android.clipboard_detail_action_alignment";
-    /** 工具栏显示最近复制的文字或图片（{@link RecentClipboardSuggestion}，图片见 #6781），默认开；剪贴板历史关着时不生效。同步字段表里没有这个键，只在本机。 */
+    /** 工具栏临时显示最近复制的文字或图片（{@link RecentClipboardSuggestion}，图片见 #6781），默认开；不保存历史。同步字段表里没有这个键，只在本机。 */
     public static final String CLIPBOARD_SUGGESTION = "platform.android.clipboard_suggestion";
     /** 剪贴板删除记录（单条或多选）后可撤销的秒数（{@link ClipboardUndoPolicy}，#10073、#10080），5 到 9 秒，默认 5 秒。同步字段表里没有这个键，只在本机。 */
     public static final String CLIPBOARD_UNDO_SECONDS = "platform.android.clipboard_undo_seconds";

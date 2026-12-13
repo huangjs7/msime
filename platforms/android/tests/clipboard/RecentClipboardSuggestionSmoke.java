@@ -19,18 +19,23 @@ public final class RecentClipboardSuggestionSmoke {
         check("synthetic copied text".equals(recent.text(copiedAt + 1_000)), "a fresh copy is shown");
         check(recent.remainingMs(copiedAt + 1_000) == RecentClipboardSuggestion.WINDOW_MS - 1_000,
             "the row knows when to go away");
+        check("synthetic copied text".equals(recent.text(copiedAt - 5_000)),
+            "a clock set back does not hide a fresh copy");
         check(recent.text(copiedAt + RecentClipboardSuggestion.WINDOW_MS + 1) == null,
             "the copy goes away after the window");
         check(recent.remainingMs(copiedAt + RecentClipboardSuggestion.WINDOW_MS + 1) == 0,
             "nothing left to wait for once expired");
-        check("synthetic copied text".equals(recent.text(copiedAt - 5_000)),
-            "a clock set back does not hide a fresh copy");
 
         // 用过或关掉之后，同一条再被看到也不出现；复制新的一条才出现。
+        recent.offer(identity, "synthetic copied text", copiedAt);
         recent.dismiss();
         check(recent.text(copiedAt + 2_000) == null, "a dismissed copy is gone");
         recent.offer(identity, "synthetic copied text", copiedAt);
         check(recent.text(copiedAt + 2_000) == null, "the same clip is not offered again once dismissed");
+        recent.copied();
+        recent.offer(identity, "synthetic copied text", copiedAt);
+        check("synthetic copied text".equals(recent.text(copiedAt + 2_000)),
+            "a new copy event can show the same text again");
         long later = copiedAt + 10_000;
         recent.offer(ClipboardCapturePolicy.identity(later, "another synthetic copy"), "another synthetic copy", later);
         check("another synthetic copy".equals(recent.text(later + 1)), "a new copy is offered again");
@@ -50,6 +55,7 @@ public final class RecentClipboardSuggestionSmoke {
         check(recent.imageMimeType(imageAt + RecentClipboardSuggestion.WINDOW_MS + 1) == null
                 && recent.identity(imageAt + RecentClipboardSuggestion.WINDOW_MS + 1) == null,
             "the image goes away after the window");
+        recent.offerImage(imageIdentity, "image/png", imageAt);
         recent.dismiss();
         check(recent.imageMimeType(imageAt + 1) == null, "a sent or dismissed image is gone");
         recent.offerImage(imageIdentity, "image/png", imageAt);
@@ -65,8 +71,8 @@ public final class RecentClipboardSuggestionSmoke {
         recent.offerImage("synthetic-identity", " ", textAfterImage);
         check("synthetic text after image".equals(recent.text(textAfterImage + 2)), "an image without a type is never offered");
 
-        check(RecentClipboardSuggestion.fresh(copiedAt, copiedAt + 59_000), "a minute-old copy is fresh");
-        check(!RecentClipboardSuggestion.fresh(copiedAt, copiedAt + 61_000), "an older copy is not");
+        check(RecentClipboardSuggestion.fresh(copiedAt, copiedAt + 29_000), "a recent copy is fresh");
+        check(!RecentClipboardSuggestion.fresh(copiedAt, copiedAt + 31_000), "an older copy is not");
         check(!RecentClipboardSuggestion.fresh(0, copiedAt), "an unknown copy time is not taken as fresh");
 
         check("line one line two".equals(RecentClipboardSuggestion.preview("  line one\n\n  line two \t")),
@@ -82,11 +88,8 @@ public final class RecentClipboardSuggestionSmoke {
         check(!Character.isHighSurrogate(emoji.charAt(emoji.length() - 2)), "the cut never splits a surrogate pair");
         check("".equals(RecentClipboardSuggestion.preview(null)), "no text, no preview");
 
-        // 剪贴板历史关着时不提供，也不为它读剪贴板；开着时听本地开关。
-        check(!RecentClipboardSuggestion.enabled(false, true), "clipboard history off hides the recent copy");
-        check(!RecentClipboardSuggestion.enabled(false, false), "both off, nothing shown");
-        check(RecentClipboardSuggestion.enabled(true, true), "history on and the switch on shows it");
-        check(!RecentClipboardSuggestion.enabled(true, false), "the local switch can still turn it off");
+        check(RecentClipboardSuggestion.enabled(true), "the local switch shows a recent copy without storing history");
+        check(!RecentClipboardSuggestion.enabled(false), "the local switch can turn it off");
 
         AndroidLocalSettings.Spec spec = AndroidLocalSettings.spec(AndroidLocalSettings.CLIPBOARD_SUGGESTION);
         check(AndroidLocalSettings.defaults().bool(AndroidLocalSettings.CLIPBOARD_SUGGESTION),

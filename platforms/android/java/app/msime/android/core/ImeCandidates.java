@@ -120,7 +120,7 @@ final class ImeCandidates {
         ViewPolicy.clearMinimumHeight(button);
         int horizontal = candidateLayout == null || !Double.isFinite(candidateLayout.itemPaddingRight)
             ? 11 : (int) Math.ceil(candidateLayout.itemPaddingRight);
-        LayoutPolicy.setHorizontalPaddingDp(button, s, Math.max(0, horizontal));
+        LayoutPolicy.setHorizontalPaddingDp(button, s, Math.max(16, horizontal));
         int vertical = candidateLayout == null || !Double.isFinite(candidateLayout.itemExtraHeight) ? 0
             : s.pixels((int) Math.ceil(Math.min(4, candidateLayout.itemExtraHeight / 2)));
         button.setPadding(button.getPaddingLeft(), vertical, button.getPaddingRight(), vertical);

@@ -67,8 +67,8 @@ public record KeyboardMiniatureSettings(int keySpacingTenths, int rowSpacingTent
         int lift = KeyboardBottomBarPolicy.extraPaddingDp(local.bool(AndroidLocalSettings.BOTTOM_PADDING),
             local.integer(AndroidLocalSettings.BOTTOM_PADDING_HEIGHT), false, false, false, false);
         int scale = CandidateScalePolicy.percent(NumberPolicy.strictInt(prefs, "candidate_scale_percent", 100));
-        int fontSp = CandidateScalePolicy.dimension(CandidateAppearance.fontSize(
-            NumberPolicy.strictInt(prefs, "candidate_font_size", 16)), scale);
+        int fontSp = CandidateScalePolicy.dimension(Math.max(CandidateScalePolicy.ANDROID_STRIP_MIN_FONT_SIZE,
+            CandidateAppearance.fontSize(NumberPolicy.strictInt(prefs, "candidate_font_size", 16))), scale);
         // 「预编辑字号」缺省时取候选字号，与键盘一样两者都按「候选栏大小」缩放（`MSIMEInputService#applyCandidateAppearance`）。
         int preeditSize = CandidateScalePolicy.dimension(CandidateAppearance.fontSize(
             NumberPolicy.strictInt(prefs, "candidate_preedit_font_size", fontSp)), scale);

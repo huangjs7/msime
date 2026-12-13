@@ -352,10 +352,11 @@ public class KeyboardOptionsPage extends ReloadingDetailPage {
             TouchKeyStyle.Row.LONG_SPACE.wire.equals(JsonPolicy.strictString(
                 preferences.opt(TouchKeyStyle.TWENTY_SIX_KEY_PREFERENCE))), candidateScale));
         bar.nav("显示方式", null, hidden ? "隐藏" : "输入时显示", () -> pickToolbarMode(hidden));
-        // 共享偏好 `candidate_font_size` 和 `candidate_preedit_font_size`，与 iOS「候选栏」页的「候选字号」「编码字号」、桌面「候选窗口」页的字号是同一对字段。键盘一直按这两个值画候选和读音行（ReadingRowPolicy），之前只是设置页没有入口（#11002）。范围取键盘实际接受的 12–32，滑块显示的就是键盘画出来的字号；再乘上下面的「候选栏大小」。
-        bar.slider("候选字号", null, CandidateAppearance.MIN_FONT_SIZE, CandidateAppearance.MAX_FONT_SIZE, 1,
-            CandidateAppearance.fontSize(NumberPolicy.strictInt(preferences, "candidate_font_size",
-                CandidateScalePolicy.DEFAULT_CANDIDATE_FONT_SIZE)),
+        // Android 候选条至少按 22 sp 显示，旧偏好里较小的字号也在滑块上显示实际值。
+        bar.slider("候选字号", null, CandidateScalePolicy.ANDROID_STRIP_MIN_FONT_SIZE, CandidateAppearance.MAX_FONT_SIZE, 1,
+            Math.max(CandidateScalePolicy.ANDROID_STRIP_MIN_FONT_SIZE,
+                CandidateAppearance.fontSize(NumberPolicy.strictInt(preferences, "candidate_font_size",
+                    CandidateScalePolicy.DEFAULT_CANDIDATE_FONT_SIZE))),
             value -> String.valueOf(value), value -> savePreference("candidate_font_size", value)).help("候选字的大小，按键大小不变");
         bar.slider("编码字号", null, CandidateAppearance.MIN_FONT_SIZE, CandidateAppearance.MAX_FONT_SIZE, 1,
             CandidateAppearance.fontSize(NumberPolicy.strictInt(preferences, "candidate_preedit_font_size",

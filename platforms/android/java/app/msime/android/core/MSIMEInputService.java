@@ -340,7 +340,7 @@ public final class MSIMEInputService extends InputMethodService {
     private long englishSuggestionRequestedEpoch = -1;
     private String englishSuggestionRequestedPrefix = "";
     private boolean candidateHorizontal = true;
-    int candidateFontSize = 16;
+    int candidateFontSize = CandidateScalePolicy.ANDROID_STRIP_MIN_FONT_SIZE;
     int candidatePreeditFontSize = 16;
     int candidateScalePercent = 100;
     /** 拼音显示在候选栏还是输入框（`touch_spelling_position`）；共享偏好缺失或非法时沿用输入框。 */
@@ -3145,7 +3145,7 @@ public final class MSIMEInputService extends InputMethodService {
         candidateAppearance = candidateAppearanceFor(preferences);
         if (preferences == null) {
             candidateHorizontal = true;
-            candidateFontSize = 16;
+            candidateFontSize = CandidateScalePolicy.ANDROID_STRIP_MIN_FONT_SIZE;
             candidatePreeditFontSize = 16;
             candidateScalePercent = 100;
             return;
@@ -3154,8 +3154,8 @@ public final class MSIMEInputService extends InputMethodService {
         candidateHorizontal = true;
         candidateScalePercent = CandidateScalePolicy.percent(
             NumberPolicy.strictInt(preferences, "candidate_scale_percent", 100));
-        candidateFontSize = CandidateScalePolicy.dimension(CandidateAppearance.fontSize(
-            NumberPolicy.strictInt(preferences, "candidate_font_size", 16)), candidateScalePercent);
+        candidateFontSize = CandidateScalePolicy.dimension(Math.max(CandidateScalePolicy.ANDROID_STRIP_MIN_FONT_SIZE,
+            CandidateAppearance.fontSize(NumberPolicy.strictInt(preferences, "candidate_font_size", 16))), candidateScalePercent);
         candidatePreeditFontSize = CandidateScalePolicy.dimension(CandidateAppearance.fontSize(
             NumberPolicy.strictInt(preferences, "candidate_preedit_font_size", candidateFontSize)), candidateScalePercent);
     }
@@ -3935,7 +3935,8 @@ public final class MSIMEInputService extends InputMethodService {
             NumberPolicy.strictInt(preferences, "candidate_preedit_font_size", nextFontSize));
         int nextScalePercent = CandidateScalePolicy.percent(
             NumberPolicy.strictInt(preferences, "candidate_scale_percent", 100));
-        nextFontSize = CandidateScalePolicy.dimension(nextFontSize, nextScalePercent);
+        nextFontSize = CandidateScalePolicy.dimension(Math.max(CandidateScalePolicy.ANDROID_STRIP_MIN_FONT_SIZE,
+            nextFontSize), nextScalePercent);
         nextPreeditFontSize = CandidateScalePolicy.dimension(nextPreeditFontSize, nextScalePercent);
         int nextKeySpacing = KeyboardSpacingPolicy.keySpacing(
             NumberPolicy.strictInt(preferences, "touch_key_spacing_tenths", -1));

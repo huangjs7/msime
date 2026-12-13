@@ -20,6 +20,7 @@ public final class CandidateScalePolicy {
 
     /** client-core 的默认候选字号（`default_candidate_font_size`）。展开面板按候选栏实际字号相对这个值的比例缩放设计尺寸，因此默认字号 100% 时仍精确保持原来的 17 sp 文字和 44 dp 单元格。 */
     public static final int DEFAULT_CANDIDATE_FONT_SIZE = 18;
+    public static final int ANDROID_STRIP_MIN_FONT_SIZE = 22;
     /** 默认字号 100% 时展开面板“更多候选”单元格的文字大小。 */
     public static final int EXPANDED_TEXT_SP = 17;
     /** 默认字号 100% 时展开面板单元格的高度。 */

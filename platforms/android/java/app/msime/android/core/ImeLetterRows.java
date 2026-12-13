@@ -13,6 +13,8 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import app.msime.android.KeyboardGeometry;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * 字母键区（26 键、新设计的 123 层与 #+= 层）的行、删除键连删、按键气泡与下滑输入提示符。
@@ -21,6 +23,9 @@ import app.msime.android.KeyboardGeometry;
  */
 final class ImeLetterRows {
     private final MSIMEInputService s;
+    private JSONObject predictionLetterView;
+    private char predictionLetter;
+    private final int[] predictionLetterCounts = new int[26];
 
     ImeLetterRows(MSIMEInputService s) {
         this.s = s;
@@ -257,12 +262,69 @@ final class ImeLetterRows {
             && ViewPolicy.isVisible(s.candidateViewport), s.view != null && s.view.optBoolean("prediction", false));
     }
 
+    /** 上屏后预测候选的拼音首字母有多数共识时，仅在标准全拼 26 键上扩大该键的邻边判定区。 */
+    void updatePredictionHitTarget() {
+        if (!(s.keyRows instanceof KeyboardKeyArea area)) return;
+        View target = null;
+        JSONObject view = s.view;
+        if (view != null && view.optBoolean("prediction", false)
+                && InputViewValuePolicy.scheme(view, -1) == InputSchemeTraits.QUANPIN
+                && KeyboardLayout.STANDARD_TOUCH_LAYOUT == s.displayedTouchLayout(view)
+                && s.keyboardLayer == KeyboardLayout.Layer.LETTERS
+                && !s.dedicatedEnglish && !s.splitKeyboardDrawn()
+                && "none".equals(InputViewValuePolicy.textOr(view, "key_grid", "none"))
+                && "none".equals(InputViewValuePolicy.textOr(view, "local_mode", "none"))
+                && InputViewValuePolicy.textOr(view, "preedit", "").isEmpty()) {
+            char letter = predictedPinyinInitial(view);
+            for (int index = 0; letter != 0 && index < s.shuangpinKeyButtons.size(); index++) {
+                if (s.shuangpinKeyInputs.get(index).charAt(0) == letter) {
+                    target = s.shuangpinKeyButtons.get(index);
+                    break;
+                }
+            }
+        }
+        area.setPredictionTarget(target);
+    }
+
+    /** 只用当前页前五条候选；至少三条有效编码且首选拼音首字母占严格多数时才扩区。 */
+    private char predictedPinyinInitial(JSONObject view) {
+        if (view == predictionLetterView) return predictionLetter;
+        predictionLetterView = view;
+        predictionLetter = 0;
+        for (int index = 0; index < predictionLetterCounts.length; index++) predictionLetterCounts[index] = 0;
+        JSONArray candidates = view.optJSONArray("candidates");
+        if (candidates == null) return 0;
+        int samples = 0;
+        char first = 0;
+        for (int index = 0; index < Math.min(5, candidates.length()); index++) {
+            JSONObject candidate = candidates.optJSONObject(index);
+            char letter = firstPinyinLetter(candidate == null ? "" : candidate.optString("code", ""));
+            if (letter == 0) continue;
+            if (first == 0) first = letter;
+            predictionLetterCounts[letter - 'a']++;
+            samples++;
+        }
+        if (samples >= 3 && first != 0 && predictionLetterCounts[first - 'a'] * 2 > samples)
+            predictionLetter = first;
+        return predictionLetter;
+    }
+
+    private static char firstPinyinLetter(String code) {
+        for (int index = 0; index < code.length(); index++) {
+            char value = code.charAt(index);
+            if (value >= 'a' && value <= 'z') return value;
+            if (value >= 'A' && value <= 'Z') return (char) (value + ('a' - 'A'));
+            if (value != '\'') return 0;
+        }
+        return 0;
+    }
+
     /**
      * 26 键字母键的手势，判定与 14/18 键共用 {@link GridKeyGesturePolicy}（#11822）：沿「滑动输入符号」的方向纵滑过「滑动距离」、且纵向位移大于横向时松手输入角标，滑回「滑动距离」的一半以内取消、松手什么都不输入（{@link SymbolSwipe}），再滑出去又输入角标，气泡跟着显示符号或把它画淡；中文反方向同样的纵滑打开选项并可继续拖选，英文和按大小写写字的方案反方向只是一次点按。长按英文键提供大小写、上下标和声调，中文键提供小写、大写与角标，按大小写写字的方案长按直接输入角标；长按不受滑动开关影响。关闭开关停用两种滑动。没触发手势时交给按钮点击；纵移超过 14 dp 却没触发手势（关闭滑动、没滑到「滑动距离」或英文反方向）时，即使位移让按钮取消了点击，松手仍补一次点按。按压按「按键弹出」显示气泡。
      *
      * <p>候选栏可见（组字中，不含上屏后联想，见 {@link SwipeHintPolicy#tapsOnly}）时长按和滑动都等价于一次点按，按压中途出现候选栏也一样。只跟按下的那根手指：键距外落下的第二根手指会被框架并进这个键，不能因此取消这次按键。
      *
-     * <p>中文标点生效时（{@link MSIMEInputService#sendsChinesePunctuation}），Engine 会转写的那几个提示（( ) " ? !，见 {@link LetterHintTable#routesThroughEngine}）气泡显示中文键面，松手交给 {@link MSIMEInputService#punctuation}：组字中先按首选结束再接中文标点，智能标点、成对补全和引号交替都照常生效（#7069）。这里不走 `type()`，一次性 Shift 不会被一个标点用掉，与按字面上屏的其他提示一致。中文标点状态在手势触发时读，不在建键时记下，切换中文标点不必为此重建键行。
+     * <p>中文标点生效时（{@link MSIMEInputService#sendsChinesePunctuation}），Engine 会转写的提示（( ) ? ! : ; 反斜线和下划线，见 {@link LetterHintTable#routesThroughEngine}）气泡显示中文键面，松手交给 {@link MSIMEInputService#punctuation}：组字中先按首选结束再接中文标点，智能标点、成对补全和引号交替都照常生效（#7069）。这里不走 `type()`，一次性 Shift 不会被一个标点用掉，与按字面上屏的其他提示一致。中文标点状态在手势触发时读，不在建键时记下，切换中文标点不必为此重建键行。
      *
      * @param input 键的字母，提示字符按它查 {@link LetterHintTable}；null 时这个键没有角标、长按和滑动，只有补点按
      */

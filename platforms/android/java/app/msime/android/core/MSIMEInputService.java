@@ -12728,6 +12728,7 @@ public final class MSIMEInputService extends InputMethodService {
         imeLayoutRows.syncNumberDigitFaces();
         updateSymbolKeyFaces();
         updateLetterCornerHints();
+        imeLetterRows.updatePredictionHitTarget();
         updateShuangpinKeyHints();
         updateQuickPunctuation();
         imeLayoutRows.updateStrokeWildcardKey();

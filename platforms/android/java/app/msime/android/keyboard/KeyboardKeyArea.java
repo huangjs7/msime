@@ -83,6 +83,10 @@ public final class KeyboardKeyArea extends LinearLayout {
     private float targetDistance;
     /** 选中的键自己坐标里按下的横坐标（挪进键帽之前），`route` 用来判断空隙里的按下是否落在让出的那一段里。 */
     private float targetRawX;
+    /** 高置信度下一词预测可在相邻键边缘借用的一小段触摸区域；不改变绘制。 */
+    private View predictionTarget;
+    private final View[] predictionPath = new View[8];
+    private final float[] predictionPoint = new float[2];
 
     /** `spacedKey` 判断一个视图是否是由键距设置留出外边距的键，与布局时套外边距的判断一致。 */
     public KeyboardKeyArea(Context context, Predicate<View> spacedKey) {
@@ -104,6 +108,11 @@ public final class KeyboardKeyArea extends LinearLayout {
     public void setTouchPoints(TouchPointPolicy points, Predicate<View> keys) {
         touchPoints = points;
         touchKey = keys;
+    }
+
+    /** 设置当前下一词预测对应的字母键；为 null 时关闭边缘扩区。 */
+    public void setPredictionTarget(View key) {
+        predictionTarget = key;
     }
 
     /**
@@ -221,6 +230,7 @@ public final class KeyboardKeyArea extends LinearLayout {
         target = null;
         targetDistance = Float.MAX_VALUE;
         search(this, x, y);
+        routePredictionBoundary(x, y);
         claimed = false;
         View owner = hit ? null : target;
         // 让出的那一段：键帽左侧几 dp（这时 hit 为真），或者它左侧原本按最近的键归它的那半段空隙。
@@ -245,6 +255,54 @@ public final class KeyboardKeyArea extends LinearLayout {
         offsetX[id] = point[0] - x;
         offsetY[id] = point[1] - y;
         routedPointers |= pointerBit(id);
+    }
+
+    /** 在预测字母左右各借用键宽的 10%，且只覆盖同一排相邻键的边缘。 */
+    private void routePredictionBoundary(float x, float y) {
+        View selected = hit ? hitKey : target;
+        if (predictionTarget == null || predictionTarget.getVisibility() != VISIBLE
+                || predictionTarget.getWidth() < 2 || predictionTarget.getHeight() < 2
+                || selected == null || selected == predictionTarget || !spacedKey.test(selected)
+                || selected.getParent() != predictionTarget.getParent()) return;
+        if (!coordinatesInView(predictionTarget, x, y)) return;
+        float width = predictionTarget.getWidth();
+        float localX = predictionPoint[0];
+        float localY = predictionPoint[1];
+        if (localY < 0 || localY >= predictionTarget.getHeight()
+                || localX >= 0 && localX < width
+                || localX < -width * 0.10f || localX >= width * 1.10f) return;
+        hit = false;
+        hitKey = null;
+        target = predictionTarget;
+        targetDistance = 0f;
+        targetRawX = localX;
+        targetX = KeyboardGapPolicy.inside(localX, predictionTarget.getWidth());
+        targetY = KeyboardGapPolicy.inside(localY, predictionTarget.getHeight());
+    }
+
+    /** 把按键区坐标反算到其子视图，计入按键和祖先的滚动、位置与矩阵变换。 */
+    private boolean coordinatesInView(View child, float x, float y) {
+        int depth = 0;
+        View current = child;
+        while (current != this) {
+            if (depth == predictionPath.length || !(current.getParent() instanceof ViewGroup)) return false;
+            predictionPath[depth++] = current;
+            current = (View) current.getParent();
+        }
+        predictionPoint[0] = x;
+        predictionPoint[1] = y;
+        while (depth > 0) {
+            current = predictionPath[--depth];
+            ViewGroup parent = (ViewGroup) current.getParent();
+            predictionPoint[0] += parent.getScrollX() - current.getLeft();
+            predictionPoint[1] += parent.getScrollY() - current.getTop();
+            Matrix matrix = current.getMatrix();
+            if (!matrix.isIdentity()) {
+                if (!matrix.invert(inverse)) return false;
+                inverse.mapPoints(predictionPoint);
+            }
+        }
+        return true;
     }
 
     /** 按下（让出的键自己坐标里的 `x`）落在它让出的那一段里，而接收的键就在同一行里可见。 */

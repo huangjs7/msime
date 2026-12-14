@@ -42,7 +42,7 @@ public final class KeyboardKeyPreview extends View {
         ViewPolicy.setNonInteractive(this);
         text.setTextAlign(Paint.Align.LEFT);
         outline.setStyle(Paint.Style.STROKE);
-        ViewPolicy.hide(this);
+        ViewPolicy.setInvisible(this);
     }
 
     /** 气泡视图连上下阴影边距的高度（dp），即它在父容器里占的高度。 */
@@ -122,7 +122,7 @@ public final class KeyboardKeyPreview extends View {
     public boolean dimmed() { return dimmed; }
 
     public void hide() {
-        ViewPolicy.hide(this);
+        ViewPolicy.setInvisible(this);
     }
 
     @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {

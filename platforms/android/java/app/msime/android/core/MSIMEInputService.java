@@ -5022,7 +5022,9 @@ public final class MSIMEInputService extends InputMethodService {
 
     private boolean pauseRerankEligible() {
         JSONArray rows = view == null ? null : view.optJSONArray("candidates");
-        return view != null && !InputViewValuePolicy.editingText(view).isEmpty()
+        // 拼音版保留逐键排序；停顿后再换位会让正要点选的候选及其英文释义跳走。
+        return !"pinyin".equals(edition.id()) && view != null
+            && !InputViewValuePolicy.editingText(view).isEmpty()
             && rows != null && rows.length() >= 2;
     }
 

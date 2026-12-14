@@ -9,7 +9,7 @@ import org.json.JSONObject;
 
 /** 触屏横向完整候选条；保留全局身份，每次只取建得出来的那一批，接近尾部才继续取、继续建按钮。 */
 final class ImeCandidateStrip {
-    private static final int BATCH = 12;
+    static final int BATCH = 12;
     private final MSIMEInputService s;
     private JSONObject snapshot;
     private JSONObject sourceView;
@@ -197,8 +197,10 @@ final class ImeCandidateStrip {
         int known = built < loaded || exhausted ? loaded : loaded + 1;
         if (!CandidateGridBatchPolicy.shouldAppend(built, known, scroll.getScrollX(),
                 scroll.getWidth(), list.getWidth())) return;
-        if (built == loaded && !fetchMore()) return;
+        boolean fetched = built == loaded;
+        if (fetched && !fetchMore()) return;
         add(Math.min(entries.length(), built + BATCH), true);
+        if (fetched) s.scheduleCandidateGlosses(loaded, entries.length() - loaded);
     }
 
     /** 取下一批接到 {@link #entries} 后面；取到了返回真。取到放出来的末尾之后再要会让引擎放出暂扣的尾部，那会换一代、座位可能重排，这时按新的一代重画。 */

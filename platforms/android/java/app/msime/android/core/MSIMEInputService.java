@@ -316,8 +316,10 @@ public final class MSIMEInputService extends InputMethodService {
     private volatile long onlineEpoch;
     private Runnable onlineTask;
     private long candidateGlossEpoch;
+    private volatile long candidateGlossWorkSequence;
     private long candidateGlossRequestedSession;
     private long candidateGlossRequestedGeneration = -1;
+    private int candidateGlossRequestedCount;
     private String candidateOfflineTargetsKey;
     private java.util.List<String> candidateOfflineTargets = java.util.List.of();
     // Offline glosses by target language, English included, for one candidate generation. Kept only while a non-English dictionary is installed for the targets, so the account path can merge with them: applying a translation payload replaces the previous one.
@@ -1054,7 +1056,7 @@ public final class MSIMEInputService extends InputMethodService {
     final ExecutorService skinDownloadWorker = Executors.newSingleThreadExecutor();
     /** 键盘里常用语的读取和「添加到常用语」都在这条线程上排队（#10086）：`preferencesWorker` 在每个新输入框里先做建会话前的偏好读取和个人词库同步，常用语排在它后面，会话在建时点开的常用语面板要一直显示「正在读取」到会话快建好。读写放在同一条线程上，刚添加的那条在随后打开的面板里一定读得到。 */
     final ExecutorService commonPhrasesWorker = Executors.newSingleThreadExecutor();
-    /** 整页候选释义和读音都在主线程上查，见 {@link CandidateGlossLookup}、{@link CandidateReadingLookup}。 */
+    /** 候选离线释义缓存只由释义工作线程访问。 */
     private final CandidateGlossLookup candidateGlossLookup = new CandidateGlossLookup((generation, rows, language) -> {
         JSONArray candidates = new JSONArray();
         for (CandidateGlossLookup.Row row : rows)
@@ -1068,6 +1070,7 @@ public final class MSIMEInputService extends InputMethodService {
         if (result.generation() != generation) throw new IllegalStateException("Stale candidate glosses");
         return glossMap(result);
     });
+    private final ExecutorService candidateGlossWorker = Executors.newSingleThreadExecutor();
     private final CandidateReadingLookup candidateReadingLookup = new CandidateReadingLookup(
         (generation, keys, supplementary) -> CandidatePronunciationModel.decode(
             NativeClient.candidatePronunciations(CandidatePronunciationModel.request(generation, keys),
@@ -2230,7 +2233,7 @@ public final class MSIMEInputService extends InputMethodService {
         super.onStartInputView(info, restarting);
         armFirstFrameWait();
         // 设置页可能改了自定义译文或装了读音包：记住的释义和读音作废，再在空闲时打开词库。
-        candidateGlossLookup.clear();
+        invalidateCandidateGlosses();
         candidateReadingLookup.clear();
         warmUpCandidateGlossesWhenIdle();
         // 键盘显示时账号可能在别处换过：核对完成之前不画缓存里的账号译文（CandidateTranslationBinding）。
@@ -2486,7 +2489,7 @@ public final class MSIMEInputService extends InputMethodService {
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         if (!AndroidMemoryPolicy.shouldReleaseProcessCache(level)) return;
-        candidateGlossLookup.clear();
+        clearCandidateGlossLookup();
         candidateReadingLookup.clear();
         try {
             if (session != 0) {
@@ -2497,20 +2500,27 @@ public final class MSIMEInputService extends InputMethodService {
         } catch (JSONException | RuntimeException | LinkageError ignored) {
             // Memory callbacks must never break the IME; the process cache is still released below.
         } finally {
-            try { NativeClient.releaseProcessCache(); }
-            catch (RuntimeException | LinkageError ignored) { }
+            candidateGlossWorker.execute(() -> {
+                candidateGlossLookup.clear();
+                try { NativeClient.releaseProcessCache(); }
+                catch (RuntimeException | LinkageError ignored) { }
+            });
         }
     }
 
     @Override public void onLowMemory() {
         super.onLowMemory();
+        clearCandidateGlossLookup();
         try {
             if (session != 0) apply(NativeClient.resetCache(session));
         } catch (JSONException | RuntimeException | LinkageError ignored) {
             // Memory callbacks must never break the IME; the process cache is still released below.
         } finally {
-            try { NativeClient.releaseProcessCache(); }
-            catch (RuntimeException | LinkageError ignored) { }
+            candidateGlossWorker.execute(() -> {
+                candidateGlossLookup.clear();
+                try { NativeClient.releaseProcessCache(); }
+                catch (RuntimeException | LinkageError ignored) { }
+            });
         }
     }
 
@@ -2571,6 +2581,7 @@ public final class MSIMEInputService extends InputMethodService {
         candidateTranslationWorker.shutdownNow();
         englishSuggestionWorker.shutdownNow();
         onlineCandidateWorker.shutdownNow();
+        candidateGlossWorker.shutdownNow();
         aiPolishClient.close();
         connection = null;
         Telemetry.endInputSession(this);
@@ -3600,12 +3611,18 @@ public final class MSIMEInputService extends InputMethodService {
     }
 
     private void invalidateCandidateGlosses() {
-        candidateGlossLookup.clear();
+        clearCandidateGlossLookup();
         candidateGlossEpoch = candidateGlossEpoch == Long.MAX_VALUE ? 0 : candidateGlossEpoch + 1;
         candidateGlossRequestedSession = 0;
         candidateGlossRequestedGeneration = -1;
+        candidateGlossRequestedCount = 0;
         candidateOfflineTargetsKey = null;
         candidateOfflineGlosses = null;
+    }
+
+    private void clearCandidateGlossLookup() {
+        candidateGlossWorkSequence++;
+        candidateGlossWorker.execute(candidateGlossLookup::clear);
     }
 
     private void invalidateCandidatePronunciations() {
@@ -3680,7 +3697,7 @@ public final class MSIMEInputService extends InputMethodService {
             String supplementaryResources = candidatePronunciationPackInstalled
                 || candidateTargetPronunciationPackInstalled
                 ? new File(candidateGlossStateRoot, "resource-packs").getAbsolutePath() : "";
-            // 与释义一样在主线程上、画这一代之前当场查（见 CandidateReadingLookup）：读音和候选、释义同一帧出现。
+            // 候选读音仍在主线程上、画这一代之前查（见 CandidateReadingLookup）。
             candidateReadingLookup.setRemembering(!learningSuppressed());
             candidatePronunciations = candidateReadingLookup.readings(generation, keys, supplementaryResources);
         } catch (Exception | LinkageError ignored) {
@@ -3688,13 +3705,21 @@ public final class MSIMEInputService extends InputMethodService {
         }
     }
 
-    /** 键盘显示、会话建好后的第一个空闲时刻在主线程上打开释义词库，打字时的第一次查询就不用等打开。 */
+    /** 键盘显示、会话建好后的第一个空闲时刻在释义工作线程上打开词库。 */
     private void warmUpCandidateGlossesWhenIdle() {
         if (!candidateEnglishGloss || candidateGlossResources.isEmpty()) return;
         java.util.List<String> languages = candidateOfflineTargets();
         boolean englishShown = languages.isEmpty() || candidateTranslationTargets.contains("en");
+        long sequence = candidateGlossWorkSequence;
         android.os.Looper.myQueue().addIdleHandler(() -> {
-            candidateGlossLookup.warmUp(englishShown, languages);
+            if (sequence == candidateGlossWorkSequence) {
+                try {
+                    candidateGlossWorker.execute(() -> {
+                        if (sequence == candidateGlossWorkSequence)
+                            candidateGlossLookup.warmUp(englishShown, languages);
+                    });
+                } catch (RuntimeException ignored) { }
+            }
             return false;
         });
     }
@@ -4583,14 +4608,26 @@ public final class MSIMEInputService extends InputMethodService {
         return snapshot;
     }
 
-    /** Copies Engine candidates on the IME thread, then performs only session-free IO off-thread. */
+    /** Copies Engine candidates on the IME thread, then performs session-free glossary lookups off-thread. */
     private void scheduleCandidateGlosses() {
+        scheduleCandidateGlosses(0, ImeCandidateStrip.BATCH);
+    }
+
+    void scheduleCandidateGlosses(int start, int count) {
         if (!candidateEnglishGloss || session == 0 || view == null
                 || candidateGlossResources.isEmpty()
                 || !schemeShowsGlosses(InputViewValuePolicy.scheme(view, -1))) return;
         long requestedGeneration = CandidateGlossPolicy.strictOr(view.opt("generation"), -1);
-        if (requestedGeneration < 0 || (candidateGlossRequestedSession == session
-                && candidateGlossRequestedGeneration == requestedGeneration)) return;
+        if (requestedGeneration < 0) return;
+        boolean wholeSnapshot = candidatePanelOpen || candidatePanelSnapshot != null || !candidateHorizontal;
+        if (candidateGlossRequestedSession != session
+                || candidateGlossRequestedGeneration != requestedGeneration) {
+            candidateGlossRequestedSession = session;
+            candidateGlossRequestedGeneration = requestedGeneration;
+            candidateGlossRequestedCount = 0;
+        }
+        if ((wholeSnapshot && candidateGlossRequestedCount >= CandidateGlossModel.MAX_CANDIDATES)
+                || (!wholeSnapshot && start < candidateGlossRequestedCount)) return;
         JSONArray visible = view.optJSONArray("candidates");
         if (visible == null || visible.length() == 0) return;
         final long targetSession = session;
@@ -4605,7 +4642,8 @@ public final class MSIMEInputService extends InputMethodService {
             "none".equals(InputViewValuePolicy.textOr(view, "local_mode", "none")) && InputViewValuePolicy.scheme(view, -1) != 3
                 ? offlineTargets : java.util.List.of();
         try {
-            JSONObject snapshot = displayedCandidateSnapshot();
+            JSONObject snapshot = wholeSnapshot ? displayedCandidateSnapshot()
+                : candidateRangeSnapshot(0, start + count);
             generation = strictCandidateLong(snapshot, "generation");
             JSONArray candidates = snapshot.getJSONArray("candidates");
             if (candidates.length() == 0 || candidates.length() > CandidateGlossModel.MAX_CANDIDATES)
@@ -4615,22 +4653,44 @@ public final class MSIMEInputService extends InputMethodService {
                 rows.add(new CandidateGlossLookup.Row(CandidateGlossPolicy.strictString(candidate.opt("text")),
                     (int) CandidateGlossPolicy.strictInteger(candidate.opt("source"))));
             }
+            if (generation != requestedGeneration) {
+                requestedGeneration = generation;
+                candidateGlossRequestedGeneration = generation;
+                candidateGlossRequestedCount = 0;
+            }
         } catch (JSONException | RuntimeException | LinkageError error) {
             candidateGlossRequestedSession = targetSession;
             candidateGlossRequestedGeneration = requestedGeneration;
+            candidateGlossRequestedCount = wholeSnapshot ? CandidateGlossModel.MAX_CANDIDATES : start + count;
             return;
         }
         CandidateGlossPolicy.Token token =
             new CandidateGlossPolicy.Token(targetSession, generation, targetEpoch);
         candidateGlossRequestedSession = targetSession;
         candidateGlossRequestedGeneration = generation;
-        // 在主线程上、画这一代之前当场查（见 CandidateGlossLookup）：释义和候选在同一帧出现，换代时也不会先画出没有释义的一帧；见过的候选不再查。
-        candidateGlossLookup.setRemembering(!learningSuppressed());
+        candidateGlossRequestedCount = wholeSnapshot ? CandidateGlossModel.MAX_CANDIDATES : start + count;
+        // 把会话无关的释义查询放到专用线程；回到主线程时再次核对会话与候选代次。
+        boolean remember = !learningSuppressed();
+        long lookupSequence = ++candidateGlossWorkSequence;
         try {
-            CandidateGlossLookup.Found found = candidateGlossLookup.lookUp(generation, rows, targets, englishTarget);
-            applyCandidateGlosses(token, found.english(), found.offline());
-        } catch (Exception | LinkageError error) {
-            // Display-only lookup failures remain silent and never include candidate text.
+            candidateGlossWorker.execute(() -> {
+                if (lookupSequence != candidateGlossWorkSequence) return;
+                candidateGlossLookup.setRemembering(remember);
+                CandidateGlossLookup.Found found;
+                try {
+                    found = candidateGlossLookup.lookUp(generation, rows, targets, englishTarget);
+                } catch (Exception | LinkageError error) {
+                    // Display-only lookup failures remain silent and never include candidate text.
+                    return;
+                }
+                if (lookupSequence != candidateGlossWorkSequence) return;
+                main.post(() -> {
+                    if (lookupSequence == candidateGlossWorkSequence
+                            && applyCandidateGlosses(token, found.english(), found.offline())) render();
+                });
+            });
+        } catch (RuntimeException error) {
+            // A shut-down display worker must not interrupt typing.
         }
     }
 
@@ -4645,33 +4705,47 @@ public final class MSIMEInputService extends InputMethodService {
         return glosses;
     }
 
-    private void applyCandidateGlosses(CandidateGlossPolicy.Token token,
+    private boolean applyCandidateGlosses(CandidateGlossPolicy.Token token,
             java.util.Map<String, String> english,
             java.util.Map<String, java.util.Map<String, String>> offline) {
         long currentGeneration = view == null ? -1
             : CandidateGlossPolicy.strictOr(view.opt("generation"), -1);
-        if (!candidateEnglishGloss || !token.isCurrent(session, currentGeneration, candidateGlossEpoch)) return;
+        if (!candidateEnglishGloss || !token.isCurrent(session, currentGeneration, candidateGlossEpoch)) return false;
         // 英文释义只在画得出来时才查（见 CandidateGlossLookup#lookUp）；没查时 offline 一定在，载荷由下面合并出来。
         String translations;
         try {
             translations = english == null ? "[]" : CandidateGlossModel.payload(english);
         } catch (JSONException error) {
-            return;
+            return false;
         }
         if (offline != null) {
-            candidateOfflineGlosses = offline;
+            if (candidateOfflineGlossSession == token.session()
+                    && candidateOfflineGlossGeneration == token.generation()
+                    && candidateOfflineGlosses != null) {
+                java.util.HashMap<String, java.util.Map<String, String>> merged =
+                    new java.util.HashMap<>(candidateOfflineGlosses);
+                for (java.util.Map.Entry<String, java.util.Map<String, String>> entry : offline.entrySet()) {
+                    java.util.LinkedHashMap<String, String> values = new java.util.LinkedHashMap<>(
+                        merged.getOrDefault(entry.getKey(), java.util.Map.of()));
+                    values.putAll(entry.getValue());
+                    merged.put(entry.getKey(), java.util.Collections.unmodifiableMap(values));
+                }
+                candidateOfflineGlosses = java.util.Collections.unmodifiableMap(merged);
+            } else {
+                candidateOfflineGlosses = offline;
+            }
             candidateOfflineGlossSession = token.session();
             candidateOfflineGlossGeneration = token.generation();
             translations = mergedCandidateGlosses(token.generation(), false).toString();
         }
         try {
-            if (new JSONArray(translations).length() == 0) return;
+            if (new JSONArray(translations).length() == 0) return false;
             JSONObject applied = value(NativeClient.applyTranslations(
                 token.session(), token.generation(), translations));
-            if (!CandidateGlossPolicy.isApplied(applied.opt("applied"))) return;
+            if (!CandidateGlossPolicy.isApplied(applied.opt("applied"))) return false;
             JSONObject next = applied.getJSONObject("view");
             if (CandidateGlossPolicy.strictOr(next.opt("session"), Long.MIN_VALUE) != token.session()
-                    || CandidateGlossPolicy.strictOr(next.opt("generation"), -1) != token.generation()) return;
+                    || CandidateGlossPolicy.strictOr(next.opt("generation"), -1) != token.generation()) return false;
             view = next;
             if (offline != null) {
                 candidateTranslationAppliedGeneration = -1L;
@@ -4681,8 +4755,10 @@ public final class MSIMEInputService extends InputMethodService {
             if (candidatePanelOpen) {
                 candidatePanelSnapshot = currentCandidateSnapshot();
             }
+            return true;
         } catch (JSONException | RuntimeException | LinkageError error) {
             // Candidate glosses are optional display state; keep the current Engine view.
+            return false;
         }
     }
 

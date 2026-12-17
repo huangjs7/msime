@@ -85,6 +85,9 @@ public final class KeyboardKeyArea extends LinearLayout {
     private float targetRawX;
     /** 高置信度下一词预测可在相邻键边缘借用的一小段触摸区域；不改变绘制。 */
     private View predictionTarget;
+    private ViewGroup predictionRow;
+    private View predictionLeftNeighbor;
+    private View predictionRightNeighbor;
     private final View[] predictionPath = new View[8];
     private final float[] predictionPoint = new float[2];
 
@@ -112,7 +115,17 @@ public final class KeyboardKeyArea extends LinearLayout {
 
     /** 设置当前下一词预测对应的字母键；为 null 时关闭边缘扩区。 */
     public void setPredictionTarget(View key) {
+        ViewGroup row = key != null && key.getParent() instanceof ViewGroup group ? group : null;
+        if (predictionTarget == key && predictionRow == row) return;
         predictionTarget = key;
+        predictionRow = row;
+        predictionLeftNeighbor = null;
+        predictionRightNeighbor = null;
+        if (row == null) return;
+        int index = row.indexOfChild(key);
+        if (index > 0) predictionLeftNeighbor = row.getChildAt(index - 1);
+        if (index >= 0 && index + 1 < row.getChildCount())
+            predictionRightNeighbor = row.getChildAt(index + 1);
     }
 
     /**
@@ -263,7 +276,8 @@ public final class KeyboardKeyArea extends LinearLayout {
         if (predictionTarget == null || predictionTarget.getVisibility() != VISIBLE
                 || predictionTarget.getWidth() < 2 || predictionTarget.getHeight() < 2
                 || selected == null || selected == predictionTarget || !spacedKey.test(selected)
-                || selected.getParent() != predictionTarget.getParent()) return;
+                || selected.getParent() != predictionRow
+                || (selected != predictionLeftNeighbor && selected != predictionRightNeighbor)) return;
         if (!coordinatesInView(predictionTarget, x, y)) return;
         float width = predictionTarget.getWidth();
         float localX = predictionPoint[0];

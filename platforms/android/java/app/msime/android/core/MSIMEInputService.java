@@ -4686,7 +4686,13 @@ public final class MSIMEInputService extends InputMethodService {
                 if (lookupSequence != candidateGlossWorkSequence) return;
                 main.post(() -> {
                     if (lookupSequence == candidateGlossWorkSequence
-                            && applyCandidateGlosses(token, found.english(), found.offline())) render();
+                            && applyCandidateGlosses(token, found.english(), found.offline())) {
+                        // 释义回填只换候选内容，复用逐字输入的候选条轻量刷新。
+                        boolean previous = typingCharacterRender;
+                        typingCharacterRender = true;
+                        try { render(); }
+                        finally { typingCharacterRender = previous; }
+                    }
                 });
             });
         } catch (RuntimeException error) {
